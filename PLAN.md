@@ -37,3 +37,24 @@ Control panel (causes) -> Simulator (pure Python) -> SQLite -> FastAPI + WebSock
 - Scenario 2: tap change restores end-of-feeder voltage to 216 V or more
 - App works with Ollama stopped; UI numbers always equal simulator output
 - `git ls-files | grep reference` is empty; no customer names in the repo
+
+## Phase 2: manager feedback redesign (steps 16 to 22)
+The manager's feedback: (1) make the map **isometric**, inspired by AMI 2.0; (2) **no long scrolling**: reorganise into a one-screen cockpit; (3) always show **what is happening right now** at every agent step, in plain words, and who is acting.
+
+Decisions: drawn isometric city (own stylised scene, works offline, brand colours; not the real street map); one-screen cockpit with drawers; live panel with plain-English headline + actor badge (RULES / SIMULATOR / AI / YOU) and a ticking checklist. Out of scope: spoken narration. Physics, approvals, lineage and Activepieces logic do not change.
+
+Design in short:
+- **Backend beats:** new `agent_beat` WebSocket events (actor, text, spotlight) emitted during each step (reading data, rules noticed a limit, AI writing, numbers checked, human decision), plus a plain headline per step; stored so a page refresh replays them.
+- **Cockpit:** `100dvh` grid: top bar + KPI chips, Causes rail (left), isometric city (centre), Live panel (right), transformer strip (bottom). Details, Charts, Audit log, Mailbox open as drawers.
+- **Isometric city:** react-three-fiber orthographic camera; towers (height = loading, colour = status), roads, feeder lines, flow dots, alarm rings, hover and click; MapLibre and deck.gl removed.
+- **Live panel:** six-step rail, big current-step headline, actor badge, ticking checklist, finished steps collapse, approval cards inline, "Right now" line.
+- **Map spotlight:** each step highlights what it is looking at.
+
+Checklist (each step ends with tests where relevant, a browser check, a tick here, a commit and a push):
+- [ ] 16. Backend live narration: `agent_beat` events, step headlines, spotlight metadata, replay on refresh, tests
+- [ ] 17. One-screen cockpit shell: compact top bar and KPI chips, Causes rail, drawers for Details/Charts/Audit/Mailbox, bottom transformer strip, no page scroll at 1366x768, 1536x864 and 1920x1080
+- [ ] 18. Isometric city scene: ground, roads, towers, rings, feeders, flow dots, hover, click, camera ease; remove MapLibre and deck.gl
+- [ ] 19. Live panel: step rail, headline + actor badge, ticking checklist, collapsed finished steps, inline approval cards, "Right now" line
+- [ ] 20. Map spotlight for each step (Detect to Restore) plus cause and confidence labels
+- [ ] 21. Phone and tablet layout, accessibility (live narration for screen readers, reduced motion), performance pass
+- [ ] 22. Update README and demo script for the new layout; full run-through of both scenarios and a custom one; final push
