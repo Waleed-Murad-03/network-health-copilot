@@ -12,6 +12,7 @@ import AuditLog from "./components/AuditLog";
 import LivePanel from "./components/LivePanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import StageShell from "./components/hud/StageShell";
+import Boot from "./components/hud/Boot";
 
 const IsoCity = lazy(() => import("./components/IsoCity"));   // 3D city loads on demand
 const TransformerCard3D = lazy(() => import("./components/TransformerCard3D"));   // three.js loads on demand
@@ -79,6 +80,7 @@ export default function App() {
   if (wide) {
     return (
       <LineageProvider>
+        <Boot />
         {!connected && (
           <div role="alert" className="fixed left-1/2 top-[76px] z-40 -translate-x-1/2 rounded-full border border-warn/50 bg-[var(--glass-solid)] px-4 py-1.5 text-sm text-warn shadow-lg">
             Lost the connection to the simulator. Showing the last values; reconnecting automatically…

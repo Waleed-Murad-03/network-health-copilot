@@ -129,3 +129,29 @@ input[type="range"].mac::-webkit-slider-thumb:active { transform: scale(1.15); }
 input[type="range"].mac::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
 .dock-body section.glass > div.mb-2:has(> h2) h2 { display: none; }
 .dock-body .dock-hide { display: none; }
+
+/* ---- motion tokens ---- */
+:root { --spring: cubic-bezier(.32,.72,0,1); --pop: cubic-bezier(.34,1.45,.64,1); }
+.glass button, nav button, header button, aside button { transition: transform .25s var(--pop), background-color .2s, color .2s; }
+nav[aria-label="Panels"] button:active, header button:active { transform: scale(.94); }
+@keyframes flyIn { from { opacity: 0; transform: translateY(-16px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes flyInLeft { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+@keyframes flyInUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+header.glass { animation: flyIn .7s var(--spring) .15s both; }
+nav[aria-label="Panels"] { animation: flyInLeft .7s var(--spring) .3s both; }
+nav[aria-label="Transformers"] { animation: flyInUp .7s var(--spring) .45s both; }
+.group > * { animation: flyInUp .5s var(--spring) both; }
+.group > *:nth-child(2) { animation-delay: .04s; } .group > *:nth-child(3) { animation-delay: .08s; } .group > *:nth-child(4) { animation-delay: .12s; } .group > *:nth-child(n+5) { animation-delay: .16s; }
+
+/* ---- accessibility fallbacks ---- */
+@media (prefers-reduced-motion: reduce) {
+  header.glass, nav[aria-label], .group > * { animation: none !important; }
+  * { transition-duration: .01ms !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: var(--glass-solid) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .dock-body .glass { background: transparent !important; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: var(--glass-solid); }
+}
