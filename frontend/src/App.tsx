@@ -12,7 +12,7 @@ import AuditLog from "./components/AuditLog";
 import AgentTimeline from "./components/AgentTimeline";
 import ErrorBoundary from "./components/ErrorBoundary";
 
-const MapScene = lazy(() => import("./components/MapScene"));   // map + deck.gl load on demand
+const IsoCity = lazy(() => import("./components/IsoCity"));   // 3D city loads on demand
 const TransformerCard3D = lazy(() => import("./components/TransformerCard3D"));   // three.js loads on demand
 
 type Health = { backend: string; ollama: string; activepieces: string };
@@ -69,9 +69,9 @@ export default function App() {
           <div className="min-h-0 lg:order-1"><ControlPanel tx={tx} selected={selected} onSelect={select} /></div>
           <div className="flex min-h-0 min-w-0 flex-col gap-3 lg:order-2">
             <div className="min-h-[300px] flex-1">
-              <ErrorBoundary name="The 3D map" className="h-full">
+              <ErrorBoundary name="The isometric city" className="h-full">
                 <Suspense fallback={<div className="glass h-full" aria-busy="true" />}>
-                  <MapScene tx={tx} selected={selected} focus={focus} onSelect={select} />
+                  <IsoCity tx={tx} selected={selected} focus={focus} onSelect={select} />
                 </Suspense>
               </ErrorBoundary>
             </div>

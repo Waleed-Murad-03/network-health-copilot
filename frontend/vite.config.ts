@@ -6,7 +6,6 @@ const API = process.env.API_PORT ?? "8000";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  optimizeDeps: { exclude: ["maplibre-gl"] },
   server: {
     port: Number(process.env.PORT ?? 5173),
     proxy: {

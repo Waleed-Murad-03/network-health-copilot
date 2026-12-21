@@ -78,7 +78,7 @@ Settings are in `.env` (see `.env.example`). Optional Activepieces setup: [docs/
 | `backend/agent` | LangGraph agent, read-only tools, action planner, Ollama client, number and meaning guard |
 | `backend/lineage.py` | Records where every figure comes from |
 | `backend/integrations` | Activepieces webhook + mailbox |
-| `frontend/src` | React, Tailwind, MapLibre + deck.gl map, react-three-fiber transformer card |
+| `frontend/src` | React, Tailwind, react-three-fiber isometric city map and transformer card |
 | `docker/activepieces` | Optional local Activepieces |
 
 ## Known limits

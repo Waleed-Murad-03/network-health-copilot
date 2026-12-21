@@ -1,0 +1,227 @@
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Grid, Html, Line, OrbitControls } from "@react-three/drei";
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
+import type { Tx } from "../lib/types";
+import { along, distToSeg, hash, makeLayout, rng, type Layout, type P2 } from "../lib/isoLayout";
+import { Fig } from "./Fig";
+
+const COL = { ok: "#3bb44a", warn: "#f59e0b", alarm: "#ef4444", road: "#4a55a8", flowOk: "#8be39a" };
+const statusHex = (s: string) => (s === "alarm" ? COL.alarm : s === "warn" ? COL.warn : COL.ok);
+const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const towerHeight = (loading: number) => 0.6 + (Math.min(loading, 150) / 100) * 3.4;     // 100% loading = 4.0 units
+
+export interface Spotlight { dt_id: string; kind: string; ref?: string }
+
+/* ---------- ground, roads and city blocks (decor; deterministic) ---------- */
+function Ground({ layout }: { layout: Layout }) {
+  const R = layout.radius + 6;
+  return (
+    <group>
+      <Grid args={[R * 2.6, R * 2.6]} cellSize={1} cellThickness={0.4} cellColor="#262e66" sectionSize={4} sectionThickness={1} sectionColor="#364190" fadeDistance={R * 1.5} fadeStrength={2} position-y={0} />
+    </group>
+  );
+}
+
+function Roads({ layout }: { layout: Layout }) {
+  return (
+    <group>
+      {layout.roads.map(([a, b], i) => {
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (len < 0.01) return null;
+        const horizontal = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]);
+        return (
+          <mesh key={i} position={[(a[0] + b[0]) / 2, 0.015, (a[1] + b[1]) / 2]} scale={horizontal ? [len + 0.3, 0.03, 0.34] : [0.34, 0.03, len + 0.3]}>
+            <boxGeometry /><meshStandardMaterial color={COL.road} emissive={COL.road} emissiveIntensity={0.55} toneMapped={false} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+function Blocks({ layout }: { layout: Layout }) {
+  const ref = useRef<THREE.InstancedMesh>(null!);
+  const cells = useMemo(() => {
+    const r = rng(7), out: { x: number; z: number; h: number; w: number; c: number }[] = [];
+    const towers = [...layout.pos.values()], R = layout.radius + 2, step = 1.5;
+    const ends = [...layout.feeder.values()].flatMap((p) => p);
+    for (let gx = -R; gx <= R; gx += step) for (let gz = -R; gz <= R; gz += step) {
+      const p: P2 = [gx + (r() - 0.5) * 0.4, gz + (r() - 0.5) * 0.4];
+      if (Math.hypot(p[0], p[1]) > R) continue;
+      if (layout.roads.some(([a, b]) => distToSeg(p, a, b) < 0.75)) continue;
+      if (towers.some((t) => Math.hypot(p[0] - t[0], p[1] - t[1]) < 1.5)) continue;
+      if (ends.some((t) => Math.hypot(p[0] - t[0], p[1] - t[1]) < 0.9)) continue;
+      if (r() < 0.38 + 0.5 * Math.max(0, Math.hypot(p[0], p[1]) / R - 0.55)) continue;
+      const centre = 1 - Math.min(1, Math.hypot(p[0], p[1]) / R);
+      out.push({ x: p[0], z: p[1], h: 0.18 + r() * 0.5 + (r() < 0.2 ? r() * 1.4 * (0.4 + centre) : 0), w: 0.55 + r() * 0.35, c: r() });
+    }
+    return out;
+  }, [layout]);
+  useEffect(() => {
+    const m = new THREE.Object3D(), col = new THREE.Color();
+    cells.forEach((c, i) => {
+      m.position.set(c.x, c.h / 2, c.z); m.scale.set(c.w, c.h, c.w); m.updateMatrix(); ref.current.setMatrixAt(i, m.matrix);
+      ref.current.setColorAt(i, col.set("#151a40").lerp(new THREE.Color("#252d70"), c.c));
+    });
+    ref.current.instanceMatrix.needsUpdate = true;
+    if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
+  }, [cells]);
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, cells.length]} key={cells.length}>
+      <boxGeometry /><meshStandardMaterial roughness={0.8} metalness={0.1} emissive="#0c1030" emissiveIntensity={0.35} />
+    </instancedMesh>
+  );
+}
+
+/* ---------- one transformer tower ---------- */
+function Tower({ t, p, selected, hovered, onSelect, onHover }: { t: Tx; p: P2; selected: boolean; hovered: boolean; onSelect: () => void; onHover: (on: boolean) => void }) {
+  const body = useRef<THREE.Mesh>(null!), cap = useRef<THREE.Mesh>(null!), ring1 = useRef<THREE.Mesh>(null!), ring2 = useRef<THREE.Mesh>(null!);
+  const mat = useRef<THREE.MeshStandardMaterial>(null!), capMat = useRef<THREE.MeshBasicMaterial>(null!);
+  const h = useRef(towerHeight(t.loading_pct)), color = useRef(new THREE.Color(statusHex(t.status)));
+  const target = useMemo(() => new THREE.Color(), []);
+  useFrame(({ clock }, dt) => {
+    const want = towerHeight(t.loading_pct), k = 1 - Math.exp(-dt * 4);
+    h.current += (want - h.current) * k;
+    target.set(statusHex(t.status)); color.current.lerp(target, k);
+    body.current.scale.set(1, h.current, 1); body.current.position.y = h.current / 2;
+    cap.current.position.y = h.current + 0.12;
+    mat.current.color.copy(color.current); mat.current.emissive.copy(color.current);
+    capMat.current.color.copy(color.current);
+    const alarm = t.status === "alarm", time = clock.elapsedTime;
+    [ring1.current, ring2.current].forEach((r, i) => {
+      if (!r) return;
+      const ph = reduceMotion ? 0.5 : ((time / 1.6 + i * 0.5) % 1);
+      r.visible = alarm; r.scale.setScalar(0.8 + ph * 2.6);
+      (r.material as THREE.MeshBasicMaterial).opacity = (1 - ph) * 0.8;
+    });
+  });
+  return (
+    <group position={[p[0], 0, p[1]]}>
+      <mesh position-y={0.04}><cylinderGeometry args={[0.85, 0.95, 0.08, 6]} /><meshStandardMaterial color="#1a2050" emissive="#232b6a" emissiveIntensity={0.7} /></mesh>
+      <mesh ref={body} onClick={(e) => { e.stopPropagation(); onSelect(); }} onPointerOver={(e) => { e.stopPropagation(); onHover(true); }} onPointerOut={() => onHover(false)}>
+        <cylinderGeometry args={[0.38, 0.46, 1, 20]} />
+        <meshStandardMaterial ref={mat} emissiveIntensity={0.9} roughness={0.35} metalness={0.2} toneMapped={false} transparent opacity={0.96} />
+      </mesh>
+      <mesh ref={cap}><sphereGeometry args={[0.3, 16, 12]} /><meshBasicMaterial ref={capMat} toneMapped={false} /></mesh>
+      {[ring1, ring2].map((r, i) => (
+        <mesh key={i} ref={r} rotation-x={-Math.PI / 2} position-y={0.06} visible={false}>
+          <torusGeometry args={[1, 0.035, 8, 56]} /><meshBasicMaterial color={COL.alarm} transparent toneMapped={false} depthWrite={false} />
+        </mesh>
+      ))}
+      {(selected || hovered) && (
+        <Line points={[[-1.25, 0.07, -1.25], [1.25, 0.07, -1.25], [1.25, 0.07, 1.25], [-1.25, 0.07, 1.25], [-1.25, 0.07, -1.25]]} color={selected ? "#3bb44a" : "#d0cfd3"} lineWidth={selected ? 2.4 : 1.2} />
+      )}
+      <Html position={[0, towerHeight(t.loading_pct) + 0.95, 0]} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
+        <div className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold ${selected ? "bg-green text-deep" : "bg-deep/85 text-mist"}`}>{t.id}{(selected || t.status !== "ok") && ` · ${Math.round(t.loading_pct)}%`}</div>
+      </Html>
+      {hovered && !selected && (
+        <Html position={[0, towerHeight(t.loading_pct) + 1.9, 0]} center zIndexRange={[20, 10]} style={{ pointerEvents: "none" }}>
+          <div className="glass whitespace-nowrap px-2.5 py-1.5 text-[11px] !rounded-lg text-white">{t.name}<span className="ml-2 text-mist/70">{t.top_oil_c}°C · {t.min_voltage_v}V</span></div>
+        </Html>
+      )}
+    </group>
+  );
+}
+
+/* ---------- feeder line with flowing power dots, and the far-end homes ---------- */
+function Feeder({ t, pts }: { t: Tx; pts: P2[] }) {
+  const N = 7, ref = useRef<THREE.InstancedMesh>(null!), end = useRef<THREE.Mesh>(null!), dummy = useMemo(() => new THREE.Object3D(), []);
+  const lowV = t.min_voltage_v < 216, over = t.loading_pct > 100;
+  const base = lowV ? COL.warn : over ? COL.alarm : COL.flowOk;
+  useFrame(({ clock }) => {
+    const speed = reduceMotion ? 0 : (lowV ? 0.06 : 0.1 + Math.min(t.loading_pct, 130) / 100 * 0.22), time = clock.elapsedTime;
+    for (let i = 0; i < N; i++) {
+      const [x, z] = along(pts, (i / N + time * speed) % 1);
+      dummy.position.set(x, 0.22, z); dummy.scale.setScalar(lowV ? 0.7 : 1); dummy.updateMatrix(); ref.current.setMatrixAt(i, dummy.matrix);
+    }
+    ref.current.instanceMatrix.needsUpdate = true;
+    if (end.current) { const s = lowV && !reduceMotion ? 1 + Math.sin(time * 4) * 0.15 : 1; end.current.scale.setScalar(s); }
+  });
+  const far = pts[pts.length - 1];
+  return (
+    <group>
+      <Line points={pts.map(([x, z]) => [x, 0.12, z] as [number, number, number])} color={base} lineWidth={1.6} transparent opacity={0.55} />
+      <instancedMesh ref={ref} args={[undefined, undefined, N]}><sphereGeometry args={[0.1, 8, 8]} /><meshBasicMaterial color={base} toneMapped={false} /></instancedMesh>
+      <group position={[far[0], 0, far[1]]}>
+        {[[-0.22, -0.2, 0.3], [0.2, -0.12, 0.4], [0.0, 0.22, 0.28]].map(([x, z, h], i) => (
+          <mesh key={i} position={[x, h / 2, z]} scale={[0.26, h, 0.26]}><boxGeometry /><meshStandardMaterial color={lowV ? COL.warn : "#3a4590"} emissive={lowV ? COL.warn : "#27307a"} emissiveIntensity={lowV ? 0.9 : 0.5} toneMapped={false} /></mesh>
+        ))}
+        <mesh ref={end} rotation-x={-Math.PI / 2} position-y={0.04} visible><ringGeometry args={[0.55, 0.62, 28]} /><meshBasicMaterial color={lowV ? COL.warn : "#2f3a7a"} transparent opacity={lowV ? 0.9 : 0.5} toneMapped={false} /></mesh>
+      </group>
+    </group>
+  );
+}
+
+/* ---------- camera: fixed isometric angle, smooth fly-to, wheel zoom, drag to pan ---------- */
+function Rig({ layout, target, nonce, overview }: { layout: Layout; target: P2 | null; nonce: number; overview: number }) {
+  const controls = useRef<any>(null);
+  const { camera, size } = useThree();
+  const anim = useRef<{ t: THREE.Vector3; z: number } | null>(null);
+  const fit = () => Math.min(size.width / (layout.du + 6), size.height / (layout.dv + 9));
+  const started = useRef(false);
+  useEffect(() => {                         // first fit, and on "City overview"
+    const c = controls.current; if (!c) return;
+    if (!started.current) { started.current = true; camera.zoom = fit(); camera.updateProjectionMatrix(); c.target.set(0, 0, 0); camera.position.set(40, 40, 40); c.update(); return; }
+    anim.current = { t: new THREE.Vector3(0, 0, 0), z: fit() };
+  }, [overview, layout.radius, size.width > 0]);
+  useEffect(() => {                         // fly to the selected transformer
+    if (!nonce || !target) return;
+    anim.current = { t: new THREE.Vector3(target[0], 0, target[1]), z: Math.max(fit() * 1.9, 30) };
+  }, [nonce]);
+  useFrame((_, dt) => {
+    const c = controls.current, a = anim.current; if (!c || !a) return;
+    const k = reduceMotion ? 1 : 1 - Math.exp(-dt * 3.2), delta = a.t.clone().sub(c.target).multiplyScalar(k);
+    camera.position.add(delta); c.target.add(delta);
+    camera.zoom += (a.z - camera.zoom) * k; camera.updateProjectionMatrix(); c.update();
+    if (delta.length() < 0.005 && Math.abs(a.z - camera.zoom) < 0.05) anim.current = null;
+  });
+  return <OrbitControls ref={controls} makeDefault enableRotate={false} screenSpacePanning minZoom={8} maxZoom={90} zoomSpeed={0.8} onStart={() => { anim.current = null; }} mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} />;
+}
+
+export default function IsoCity({ tx, selected, focus, onSelect }: { tx: Tx[]; selected: string; focus: number; onSelect: (id: string) => void; spotlight?: Spotlight | null }) {
+  const layout = useMemo(() => makeLayout(tx), [tx.length > 0]);          // positions never change, so build once
+  const [hover, setHover] = useState<string | null>(null);
+  const [overview, setOverview] = useState(0);
+  const cur = tx.find((t) => t.id === selected);
+  const target = layout.pos.get(selected) ?? null;
+  return (
+    <div className="glass relative h-full min-h-[280px] overflow-hidden !p-0" style={{ background: "radial-gradient(900px 500px at 50% 35%, #232a5c 0%, #181c34 70%)" }}>
+      <Canvas orthographic dpr={[1, 2]} camera={{ position: [40, 40, 40], zoom: 18, near: -400, far: 400 }} gl={{ antialias: true }} onPointerMissed={() => setHover(null)}
+        style={{ cursor: hover ? "pointer" : "grab" }}>
+        <ambientLight intensity={0.9} />
+        <directionalLight position={[10, 18, 6]} intensity={1.4} />
+        <Ground layout={layout} /><Roads layout={layout} /><Blocks layout={layout} />
+        {tx.map((t) => layout.feeder.get(t.id) && <Feeder key={t.id + "f"} t={t} pts={layout.feeder.get(t.id)!} />)}
+        {tx.map((t) => layout.pos.get(t.id) && (
+          <Tower key={t.id} t={t} p={layout.pos.get(t.id)!} selected={t.id === selected} hovered={hover === t.id} onSelect={() => onSelect(t.id)} onHover={(on) => setHover(on ? t.id : null)} />
+        ))}
+        <Rig layout={layout} target={target} nonce={focus} overview={overview} />
+      </Canvas>
+
+      <div className="pointer-events-none absolute left-4 top-4">
+        <h2 className="text-sm text-white">Network map · Pune</h2>
+        <p className="text-[11px] text-mist/60">Tower height = loading. Click a tower to select it. Drag to move, scroll to zoom.</p>
+      </div>
+      {cur && (
+        <div className="glass absolute right-3 top-3 w-[210px] !rounded-xl p-3 text-xs" style={{ background: "rgba(24,28,52,.85)" }}>
+          <div className="flex items-center justify-between"><b className="text-white">{cur.id}</b><span className="text-[10px] font-bold uppercase" style={{ color: statusHex(cur.status) }}>{cur.status}</span></div>
+          <div className="truncate text-mist/70">{cur.name}</div>
+          <div className="mt-1.5 grid grid-cols-3 gap-1 text-center">
+            <div><div className="text-[9px] uppercase text-mist/50">Loading</div><b className="text-white"><Fig id={cur.figures.loading_pct} value={cur.loading_pct} unit="%" /></b></div>
+            <div><div className="text-[9px] uppercase text-mist/50">Top-oil</div><b className="text-white"><Fig id={cur.figures.top_oil_c} value={cur.top_oil_c} unit="°C" /></b></div>
+            <div><div className="text-[9px] uppercase text-mist/50">End volt</div><b className="text-white"><Fig id={cur.figures.min_voltage_v} value={cur.min_voltage_v} unit="V" /></b></div>
+          </div>
+        </div>
+      )}
+      <button onClick={() => setOverview((n) => n + 1)}
+        className="absolute bottom-3 left-3 rounded-lg border border-white/20 bg-deep/80 px-3 py-1.5 text-[11px] text-mist backdrop-blur transition hover:border-green hover:text-white">City overview</button>
+      <div className="pointer-events-none absolute bottom-3 right-3 flex flex-wrap justify-end gap-x-3 gap-y-1 rounded-lg bg-deep/70 px-3 py-1.5 text-[11px] text-mist backdrop-blur">
+        {[["Healthy", COL.ok], ["Watch", COL.warn], ["Alarm", COL.alarm]].map(([l, c]) => (
+          <span key={l} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: c }} />{l}</span>
+        ))}
+        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: COL.flowOk }} />Power flow</span>
+      </div>
+    </div>
+  );
+}
