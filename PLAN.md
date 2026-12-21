@@ -55,6 +55,6 @@ Checklist (each step ends with tests where relevant, a browser check, a tick her
 - [x] 17. One-screen cockpit shell: compact top bar and KPI chips, Causes rail, drawers for Details/Charts/Audit/Mailbox, bottom transformer strip, no page scroll at 1366x768, 1536x864 and 1920x1080
 - [x] 18. Isometric city scene: ground, roads, towers, rings, feeders, flow dots, hover, click, camera ease; remove MapLibre and deck.gl
 - [x] 19. Live panel: step rail, headline + actor badge, ticking checklist, collapsed finished steps, inline approval cards, "Right now" line
-- [ ] 20. Map spotlight for each step (Detect to Restore) plus cause and confidence labels
+- [x] 20. Map spotlight for each step (Detect to Restore) plus cause and confidence labels
 - [ ] 21. Phone and tablet layout, accessibility (live narration for screen readers, reduced motion), performance pass
 - [ ] 22. Update README and demo script for the new layout; full run-through of both scenarios and a custom one; final push

@@ -52,6 +52,17 @@ export default function App() {
   }, [alarmIds.join()]);
 
   const cur = tx.find((t) => t.id === selected);
+  const live = run && (run.status === "running" || run.status === "awaiting_approval");
+  const lastSpot = live ? [...(run!.beats ?? [])].reverse().find((b) => b.spotlight) : undefined;
+  const spotlight = lastSpot ? { ...lastSpot.spotlight!, dt_id: lastSpot.dt_id, actor: lastSpot.actor, step: lastSpot.step } : null;
+  const diag = run?.steps.find((x) => x.index === 2 && x.status === "done");
+  const conf = diag?.figures?.find((f) => f.key === "diagnosis_confidence");
+  const pend = run?.actions.find((a) => a.status === "pending" && a.predicted);
+  const preds = pend ? Object.values(pend.predicted) : [];
+  const ghost = preds.find((p) => /loading/i.test(p.label))?.after;
+  const first = preds[0];
+  const ghostText = first ? `${first.label} ${first.before} → ${first.after} ${first.unit}` : undefined;
+  const extras = { causeLabel: diag?.extra?.cause as string | undefined, confidence: conf?.value, ghostLoading: ghost, ghostText };
   const runAgent = () => fetch("/api/agent/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dt_id: selected }) });
 
   return (
@@ -71,7 +82,7 @@ export default function App() {
             <div className="min-h-[300px] flex-1">
               <ErrorBoundary name="The isometric city" className="h-full">
                 <Suspense fallback={<div className="glass h-full" aria-busy="true" />}>
-                  <IsoCity tx={tx} selected={selected} focus={focus} onSelect={select} />
+                  <IsoCity tx={tx} selected={selected} focus={focus} onSelect={select} spotlight={spotlight} extras={extras} />
                 </Suspense>
               </ErrorBoundary>
             </div>

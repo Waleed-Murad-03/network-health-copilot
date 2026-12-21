@@ -11,7 +11,65 @@ const statusHex = (s: string) => (s === "alarm" ? COL.alarm : s === "warn" ? COL
 const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const towerHeight = (loading: number) => 0.6 + (Math.min(loading, 150) / 100) * 3.4;     // 100% loading = 4.0 units
 
-export interface Spotlight { dt_id: string; kind: string; ref?: string }
+export interface Spotlight { dt_id: string; kind: string; ref?: string; actor?: string; step?: string }
+export interface SpotExtras { causeLabel?: string; confidence?: number; ghostLoading?: number; ghostText?: string }
+
+/** What the agent is looking at right now: a pulsing ring plus one small label, different for each kind of step. */
+function SpotFX({ spot, extras, t, p, far }: { spot: Spotlight; extras: SpotExtras; t: Tx; p: P2; far: P2 }) {
+  const rings = useRef<(THREE.Mesh | null)[]>([]);
+  const colour = spot.kind === "approval" ? "#f59e0b" : spot.kind === "restore" ? "#3bb44a" : "#9be7ff";
+  useFrame(({ clock }) => {
+    rings.current.forEach((r, i) => {
+      if (!r) return;
+      const ph = reduceMotion ? 0.5 : (clock.elapsedTime / 1.4 + i * 0.5) % 1;
+      r.scale.setScalar(0.7 + ph * 2.2); (r.material as THREE.MeshBasicMaterial).opacity = (1 - ph) * 0.9;
+    });
+  });
+  const centre: P2 = spot.kind === "homes" ? far : p;
+  const h = towerHeight(t.loading_pct);
+  const kw = t.phase_kw, maxKw = Math.max(kw.L1, kw.L2, kw.L3, 1);
+  const tag = (txt: string, tone = "bg-deep/90 text-white") => <div className={`whitespace-nowrap rounded-lg border border-white/30 px-2 py-1 text-[11px] font-bold shadow-lg ${tone}`}>{txt}</div>;
+  return (
+    <group>
+      <group position={[centre[0], 0.08, centre[1]]}>
+        {[0, 1].map((i) => (
+          <mesh key={i} ref={(m) => { rings.current[i] = m; }} rotation-x={-Math.PI / 2}>
+            <torusGeometry args={[1, 0.05, 8, 56]} /><meshBasicMaterial color={colour} transparent toneMapped={false} depthWrite={false} />
+          </mesh>
+        ))}
+      </group>
+      {spot.kind === "phase" && (["L1", "L2", "L3"] as const).map((ph, i) => {
+        const hh = 0.3 + (kw[ph] / maxKw) * 2.4, on = spot.ref === ph;
+        return (
+          <group key={ph} position={[p[0] + 1.7 + i * 0.5, 0, p[1] + 1.7 - i * 0.5]}>
+            <mesh position-y={hh / 2} scale={[0.34, hh, 0.34]}><boxGeometry /><meshStandardMaterial color={on ? "#f59e0b" : "#8a93d6"} emissive={on ? "#f59e0b" : "#3a4590"} emissiveIntensity={on ? 1 : 0.4} toneMapped={false} /></mesh>
+            <Html position={[0, hh + 0.4, 0]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag(on ? `${ph} · ${Math.round(kw[ph])} kW` : ph, on ? "bg-warn text-deep" : "bg-deep/80 text-mist")}</Html>
+          </group>
+        );
+      })}
+      {spot.kind === "homes" && (
+        <Html position={[far[0], 1.4, far[1]]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag(`Far-end homes · ${t.min_voltage_v} V (floor 216 V)`, t.min_voltage_v < 216 ? "bg-warn text-deep" : "bg-deep/90 text-white")}</Html>
+      )}
+      {spot.kind === "cause" && (
+        <Html position={[p[0], h + 2.6, p[1]]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>
+          {tag(`Probable cause: ${extras.causeLabel ?? "…"}${extras.confidence != null ? ` · ${Math.round(extras.confidence)}%` : ""}`, "bg-green text-deep")}
+        </Html>
+      )}
+      {spot.kind === "ghost" && (
+        <group position={[p[0] + 1.1, 0, p[1] - 1.1]}>
+          {extras.ghostLoading != null && (
+            <mesh position-y={towerHeight(extras.ghostLoading) / 2} scale={[1, towerHeight(extras.ghostLoading), 1]}>
+              <cylinderGeometry args={[0.38, 0.46, 1, 20]} /><meshBasicMaterial color="#3bb44a" transparent opacity={0.4} toneMapped={false} depthWrite={false} />
+            </mesh>
+          )}
+          <Html position={[0, (extras.ghostLoading != null ? towerHeight(extras.ghostLoading) : h) + 0.9, 0]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag(`If applied: ${extras.ghostText ?? "tested on a copy"} (simulated)`, "bg-green/90 text-deep")}</Html>
+        </group>
+      )}
+      {spot.kind === "approval" && <Html position={[p[0], h + 2.6, p[1]]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag("Waiting for you to approve", "bg-warn text-deep")}</Html>}
+      {spot.kind === "restore" && <Html position={[p[0], h + 2.6, p[1]]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag("Checking the result", "bg-green text-deep")}</Html>}
+    </group>
+  );
+}
 
 /* ---------- ground, roads and city blocks (decor; deterministic) ---------- */
 function Ground({ layout }: { layout: Layout }) {
@@ -179,7 +237,7 @@ function Rig({ layout, target, nonce, overview }: { layout: Layout; target: P2 |
   return <OrbitControls ref={controls} makeDefault enableRotate={false} screenSpacePanning minZoom={8} maxZoom={90} zoomSpeed={0.8} onStart={() => { anim.current = null; }} mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} />;
 }
 
-export default function IsoCity({ tx, selected, focus, onSelect }: { tx: Tx[]; selected: string; focus: number; onSelect: (id: string) => void; spotlight?: Spotlight | null }) {
+export default function IsoCity({ tx, selected, focus, onSelect, spotlight, extras = {} }: { tx: Tx[]; selected: string; focus: number; onSelect: (id: string) => void; spotlight?: Spotlight | null; extras?: SpotExtras }) {
   const layout = useMemo(() => makeLayout(tx), [tx.length > 0]);          // positions never change, so build once
   const [hover, setHover] = useState<string | null>(null);
   const [overview, setOverview] = useState(0);
@@ -196,6 +254,9 @@ export default function IsoCity({ tx, selected, focus, onSelect }: { tx: Tx[]; s
         {tx.map((t) => layout.pos.get(t.id) && (
           <Tower key={t.id} t={t} p={layout.pos.get(t.id)!} selected={t.id === selected} hovered={hover === t.id} onSelect={() => onSelect(t.id)} onHover={(on) => setHover(on ? t.id : null)} />
         ))}
+        {spotlight && layout.pos.get(spotlight.dt_id) && tx.find((x) => x.id === spotlight.dt_id) && (
+          <SpotFX spot={spotlight} extras={extras} t={tx.find((x) => x.id === spotlight.dt_id)!} p={layout.pos.get(spotlight.dt_id)!} far={layout.feeder.get(spotlight.dt_id)!.at(-1)!} />
+        )}
         <Rig layout={layout} target={target} nonce={focus} overview={overview} />
       </Canvas>
 
