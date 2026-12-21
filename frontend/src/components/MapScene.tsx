@@ -151,7 +151,7 @@ export default function MapScene({ tx, selected, focus, onSelect }: { tx: Tx[]; 
   }, [focus]);
 
   return (
-    <div className="glass relative h-[460px] overflow-hidden !p-0">
+    <div className="glass relative h-[320px] overflow-hidden sm:h-[460px] !p-0">
       <div ref={box} style={{ position: "absolute", inset: 0 }} />
       <div className="pointer-events-none absolute left-4 top-4">
         <h2 className="text-sm text-white">Network map · Pune</h2>

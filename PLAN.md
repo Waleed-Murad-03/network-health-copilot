@@ -27,7 +27,7 @@ Control panel (causes) -> Simulator (pure Python) -> SQLite -> FastAPI + WebSock
 - [x] 11. Restore & learn; before/after charts; KPIs
 - [x] 12. Activepieces Docker + webhook + offline mailbox
 - [x] 13. Scenario 2 (low voltage / tap) end to end
-- [ ] 14. Polish: animation, responsive, error states, accessibility, performance
+- [x] 14. Polish: animation, responsive, error states, accessibility, performance
 - [ ] 15. Full demo run-through, README + demo script, final push
 
 ## Verification

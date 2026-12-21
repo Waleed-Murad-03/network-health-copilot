@@ -49,7 +49,7 @@ export default function AgentTimeline({ run, selected, onRun }: { run: AgentRun 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base text-white">Network health agent{run ? ` · ${run.dt_id}` : ""}</h2>
-          <p className="text-xs text-mist/60">{run ? (running ? "Working…" : run.status === "awaiting_approval" ? "Waiting for your decision. Nothing changes until you approve." : run.status === "failed" ? "Run failed, see the audit log" : run.status === "cancelled" ? "Run cancelled" : "Last run finished") : "Starts by itself when a transformer goes into alarm."}</p>
+          <p role="status" aria-live="polite" className="text-xs text-mist/60">{run ? (running ? "Working…" : run.status === "awaiting_approval" ? "Waiting for your decision. Nothing changes until you approve." : run.status === "failed" ? "Run failed, see the audit log" : run.status === "cancelled" ? "Run cancelled" : "Last run finished") : "Starts by itself when a transformer goes into alarm."}</p>
         </div>
         <button onClick={onRun} disabled={running}
           className="rounded-lg border border-green/60 px-4 py-2 text-xs text-green transition hover:bg-green hover:text-deep active:scale-95 disabled:opacity-40">

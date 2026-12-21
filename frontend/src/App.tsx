@@ -8,8 +8,9 @@ import TransformerTiles from "./components/TransformerTiles";
 import Detail from "./components/Detail";
 import AuditLog from "./components/AuditLog";
 import AgentTimeline from "./components/AgentTimeline";
-import MapScene from "./components/MapScene";
+import ErrorBoundary from "./components/ErrorBoundary";
 
+const MapScene = lazy(() => import("./components/MapScene"));   // map + deck.gl load on demand
 const TransformerCard3D = lazy(() => import("./components/TransformerCard3D"));   // three.js loads on demand
 
 type Health = { backend: string; ollama: string; activepieces: string };
@@ -50,13 +51,18 @@ export default function App() {
   return (
     <LineageProvider>
       <div className="mx-auto flex min-h-full max-w-[1500px] flex-col gap-4 p-4 md:p-6">
+        {!connected && (
+          <div role="alert" className="rounded-xl border border-warn/50 bg-warn/10 px-4 py-2 text-sm text-warn">
+            Lost the connection to the simulator. Showing the last values; reconnecting automatically…
+          </div>
+        )}
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
             {/* Logo on a white badge = the brand book's "full colour with background" variant; never recoloured, stretched or shadowed */}
             <span className="grid place-items-center rounded-xl bg-white px-4 py-2.5">
               <img src="/esyasoft-logo.png" alt="Esyasoft" width={151} height={31} className="block h-[31px] w-[151px] max-w-none" />
             </span>
-            <div className="border-l border-white/15 pl-4">
+            <div className="sm:border-l sm:border-white/15 sm:pl-4">
               <h1 className="text-2xl text-white md:text-3xl">Network Health Copilot</h1>
               <p className="text-sm text-mist/70">Distribution network, Pune · synthetic data · {alarms ? <b className="text-alert">{alarms} in alarm</b> : "all transformers healthy"}</p>
             </div>
@@ -73,12 +79,14 @@ export default function App() {
         <div className="grid flex-1 gap-4 lg:grid-cols-[340px_1fr]">
           <ControlPanel tx={tx} selected={selected} onSelect={select} />
           <div className="flex min-w-0 flex-col gap-4">
-            <MapScene tx={tx} selected={selected} focus={focus} onSelect={select} />
+            <ErrorBoundary name="The 3D map" className="h-[320px] sm:h-[460px]"><Suspense fallback={<div className="glass h-[320px] sm:h-[460px]" aria-busy="true" />}><MapScene tx={tx} selected={selected} focus={focus} onSelect={select} /></Suspense></ErrorBoundary>
             <TransformerTiles tx={tx} selected={selected} onSelect={select} />
             <div className="grid gap-4 xl:grid-cols-2">
-              <Suspense fallback={<div className="glass h-[380px]" />}>
-                <TransformerCard3D t={tx.find((t) => t.id === selected)} />
-              </Suspense>
+              <ErrorBoundary name="The 3D transformer" className="h-[380px]">
+                <Suspense fallback={<div className="glass h-[380px]" aria-busy="true" />}>
+                  <TransformerCard3D t={tx.find((t) => t.id === selected)} />
+                </Suspense>
+              </ErrorBoundary>
               <Detail t={tx.find((t) => t.id === selected)} />
             </div>
             <AgentTimeline run={run} selected={selected} onRun={() => fetch("/api/agent/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dt_id: selected }) })} />
