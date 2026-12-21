@@ -19,6 +19,7 @@ import CommandPalette, { type Command } from "./CommandPalette";
 import ContextMenu from "./ContextMenu";
 import { toggleTheme } from "../../lib/theme";
 import { postCause, resetScenario } from "../../lib/api";
+import { agentAt } from "../../lib/agents";
 import { PANEL_LABEL, type PanelId } from "./icons";
 
 const IsoCity = lazy(() => import("../IsoCity"));
@@ -83,8 +84,10 @@ export default function StageShell(p: StageProps) {
 
   const cur = p.tx.find((t) => t.id === p.selected);
   const agentState = status === "awaiting_approval" ? "approval" : status === "running" ? "running" : "idle";
+  const stepIdx = p.run?.steps.length ? Math.max(...p.run.steps.map((x) => x.index)) : -1;
+  const who = live ? agentAt(stepIdx) : undefined;
   const subtitle: Partial<Record<PanelId, string>> = {
-    agent: p.run ? `${p.run.dt_id} · ${status === "awaiting_approval" ? "waiting for you" : status === "running" ? "working" : "last run finished"}` : "Starts by itself on an alarm",
+    agent: who ? `Agent ${stepIdx + 1} of 6 · ${who.step} · ${p.run!.dt_id}` : p.run ? `${p.run.dt_id} · ${status === "awaiting_approval" ? "waiting for you" : status === "running" ? "working" : "last run finished"}` : "Starts by itself on an alarm",
     causes: "Change what happens on the network", details: cur ? `${cur.id} · ${cur.name}` : undefined, charts: `Live history of ${p.selected}`, audit: "Every step the system took", mailbox: "Work orders sent after you approve",
   };
   const insets = phone ? { l: 8, r: 8, t: 68, b: open ? Math.round(innerHeightNow() * 0.56) + 96 : 96 } : { l: 92, r: open ? dockW + 24 : 12, t: 80, b: 84 };
@@ -104,7 +107,7 @@ export default function StageShell(p: StageProps) {
       <ContextMenu at={menu} title={menu?.id ?? ""} items={menuItems} onClose={() => setMenu(null)} />
       <Rail bar={phone} panel={panel} onPick={pick} mailCount={p.mailCount} agentState={agentState} />
 
-      <Dock sheet={phone} open={open} title={panel ? PANEL_LABEL[panel] : ""} subtitle={panel ? subtitle[panel] : undefined} onClose={close} width={dockW}
+      <Dock sheet={phone} open={open} title={panel === "agent" ? (who ? `${who.name} agent` : "Agent team") : panel ? PANEL_LABEL[panel] : ""} subtitle={panel ? subtitle[panel] : undefined} onClose={close} width={dockW}
         scrollable={panel === "details" || panel === "charts" || panel === "audit" || panel === "mailbox"}>
         {panel === "agent" && <LivePanel run={p.run} selected={p.selected} onRun={() => p.runAgent()} />}
         {panel === "causes" && <ControlPanel tx={p.tx} selected={p.selected} onSelect={p.select} />}

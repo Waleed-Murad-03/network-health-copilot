@@ -5,6 +5,7 @@ import ApprovalCard from "./ApprovalCard";
 import BeforeAfter from "./BeforeAfter";
 import { StepBody } from "./AgentTimeline";
 import KpiStrip from "./KpiStrip";
+import { AGENTS, agentAt } from "../lib/agents";
 
 export const NAMES = ["Detect", "Analyse", "Diagnose", "Recommend", "Orchestrate", "Restore & learn"];
 const FALLBACK = ["The system sees something is wrong", "Working out what is happening", "Finding the most likely cause", "Choosing safe fixes", "Waiting for your decision", "Checking the fix worked"];
@@ -41,7 +42,7 @@ function Rail({ cur, doneUpTo, onPick }: { cur: number; doneUpTo: number; onPick
         const done = i <= doneUpTo, now = i === cur;
         return (
           <li key={n} className="flex flex-1 items-center last:flex-none">
-            <button onClick={() => onPick(i)} title={n} aria-label={`${n}${done ? ", done" : now ? ", now" : ""}`} aria-current={now ? "step" : undefined}
+            <button onClick={() => onPick(i)} title={`${AGENTS[i]?.name}: ${n}`} aria-label={`${AGENTS[i]?.name} (${n})${done ? ", done" : now ? ", now" : ""}`} aria-current={now ? "step" : undefined}
               className={`grid h-6 w-6 shrink-0 place-items-center !rounded-full !border-0 !p-0 text-[11px] font-bold ${done ? "bg-green text-deep" : now ? "animate-pulse bg-green/30 text-ink ring-1 ring-green" : "bg-ink/10 text-muted"}`}>{done ? "✓" : i + 1}</button>
             {i < NAMES.length - 1 && <span className={`mx-1 h-0.5 flex-1 rounded ${i < doneUpTo ? "bg-green" : "bg-ink/10"}`} />}
           </li>
@@ -83,6 +84,12 @@ export default function LivePanel({ run, selected, onRun }: { run: AgentRun | nu
 
       <Rail cur={latestIdx} doneUpTo={doneUpTo} onPick={(i) => steps.has(i) && setOpen(i === latestIdx ? null : i)} />
 
+      <ol className="mt-1 flex" aria-hidden="true">
+        {AGENTS.map((a, i) => (
+          <li key={a.name} className={`min-w-0 flex-1 truncate text-center text-[10px] leading-tight ${i === shownIdx && run ? "font-bold text-ink" : i <= doneUpTo ? "text-leaf" : "text-muted"}`}>{a.name}</li>
+        ))}
+      </ol>
+
       {/* screen readers hear every new line once */}
       <p className="sr-only" role="status" aria-live="polite">{lastBeat ? `${lastBeat.step}: ${lastBeat.text}` : ""}</p>
 
@@ -95,6 +102,12 @@ export default function LivePanel({ run, selected, onRun }: { run: AgentRun | nu
               <span>{running ? "Right now" : "Last thing that happened"} · Step {shownIdx + 1} of 6</span>
               {open !== null && open !== latestIdx && <button onClick={() => setOpen(null)} className="!rounded !border-0 !p-0 !text-leaf !normal-case !tracking-normal underline">back to live</button>}
             </div>
+            {agentAt(shownIdx) && (
+              <div className="mt-1.5 flex items-start gap-2 rounded-lg bg-ink/[.06] px-2.5 py-1.5 text-[12.5px] text-mist">
+                <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-green text-[10px] font-bold text-deep">{shownIdx + 1}</span>
+                <span><b className="text-ink">{agentAt(shownIdx)!.name} agent</b> {running && shownIdx === latestIdx ? "is" : "was"} {agentAt(shownIdx)!.step === "Orchestrate" && run?.status === "awaiting_approval" ? "waiting for you: " : "on duty: "}it {agentAt(shownIdx)!.job}.</span>
+              </div>
+            )}
             <motion.h3 key={shownIdx} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="mt-1 text-lg leading-tight text-ink">
               {steps.get(shownIdx)?.headline ?? FALLBACK[Math.max(shownIdx, 0)]}
             </motion.h3>
@@ -128,7 +141,7 @@ export default function LivePanel({ run, selected, onRun }: { run: AgentRun | nu
                   <motion.button key={n} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={() => setOpen(i === latestIdx ? null : i)}
                     className="mb-1 flex w-full items-start gap-2 !rounded-lg !border-ink/10 !px-2.5 !py-1.5 text-left !font-normal !normal-case !tracking-normal">
                     <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-green text-[10px] font-bold text-deep">✓</span>
-                    <span className="min-w-0 text-[12.5px] text-mist"><b className="text-ink">{n}</b> · {s.headline ?? ""}</span>
+                    <span className="min-w-0 text-[12.5px] text-mist"><b className="text-ink">{AGENTS[i]?.name}</b> · {s.headline ?? n}</span>
                   </motion.button>
                 );
               })}

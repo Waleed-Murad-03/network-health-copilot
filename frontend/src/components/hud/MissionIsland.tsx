@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import type { AgentRun } from "../../lib/types";
+import { agentAt } from "../../lib/agents";
 
 /** Top-centre pill that shows what the agent is doing right now. Click it to open the Agent panel. */
 export default function MissionIsland({ run, onOpen, manual, onResume, cx, maxW }: { cx: number; maxW: number; run: AgentRun | null; onOpen: () => void; manual: boolean; onResume: () => void }) {
@@ -22,7 +23,7 @@ export default function MissionIsland({ run, onOpen, manual, onResume, cx, maxW 
               ))}
             </span>
             <span className="min-w-0">
-              <span className="block text-[11px] leading-tight text-muted">{run.dt_id} · {waiting ? "needs your decision" : "agent working"}</span>
+              <span className="block text-[11px] leading-tight text-muted">{agentAt(cur)?.name ?? "Agent"} agent · {run.dt_id} · {waiting ? "needs your decision" : "working"}</span>
               <span className="block truncate text-[13px] font-semibold leading-tight text-ink">{waiting ? "Waiting for you to approve or reject" : beat?.text ?? "Starting…"}</span>
             </span>
           </motion.button>

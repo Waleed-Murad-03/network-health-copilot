@@ -52,7 +52,7 @@ Settings are in `.env` (see `.env.example`). Optional Activepieces setup: [docs/
 0. Open the page: a short splash plays, then the glass stage fades in. Show the **sun/moon button** (top right): the whole app, including the 3D city, switches between dark and light and remembers your choice (`?theme=light` also works).
 1. Point out the top bar (key numbers, status dots), the left icon rail, and the city. Hover any number: the lineage diagram appears. Press **Ctrl+K** and type `scenario` to show the command palette.
 2. Open **Causes** on the left rail and click **Scenario 1: EV hub** (or use Ctrl+K). Eight chargers land on one phase of DT-08 (Kharadi EV Charging Hub). Watch the column turn red, rings pulse, a toast says the transformer went into alarm, and the camera flies in on its own (drag the map and a "Resume auto camera" chip appears).
-3. The agent starts by itself and the **mission island** at the top centre shows its current step. The Agent panel opens on the right. **Detect, Analyse, Diagnose** appear one by one. Diagnosis: "EV charging bunched on one phase", about 93% confidence. Hover the confidence to see which evidence produced it.
+3. The agent team starts by itself (six named agents, one per step: **Sentinel** detects, **Analyst** measures, **Diagnostician** finds the cause, **Planner** proposes and tests fixes, **Coordinator** asks you and sends the work order, **Learner** checks the result and saves a lesson). The panel title, the step dots and the mission island always name who is working now, and the **mission island** at the top centre shows its current step. The Agent panel opens on the right. **Detect, Analyse, Diagnose** appear one by one. Diagnosis: "EV charging bunched on one phase", about 93% confidence. Hover the confidence to see which evidence produced it.
 4. **Recommend** shows two action cards with why, expected result (simulated, nothing changed yet), reversibility and confidence.
 5. Click **Reject** on "Stagger charging", type a reason. Show that the transformer is unchanged (loading still above 100%).
 6. Click **Approve** on the re-phasing work order. The simulator applies it, a work order appears in the **Crew mailbox** (or goes out through Activepieces), and **Restore & learn** shows before/after charts and numbers, a saved lesson, and updated KPIs.
@@ -92,6 +92,7 @@ The same stage works on small screens: the rail becomes a bottom tab bar and pan
 
 ## Known limits
 
+- The six "agents" are six named roles (steps) in one LangGraph workflow, sharing one set of read-only tools; they are not six separate programs.
 - Synthetic data and a simplified physical model: a demonstration, not an operations tool.
 - The small local model is slow (roughly 15 to 45 seconds per sentence) and sometimes writes wording that gets rejected; the template wording is then shown (labelled "Template wording").
 - The Activepieces Docker setup is documented but was only tested against a stand-in webhook server.
