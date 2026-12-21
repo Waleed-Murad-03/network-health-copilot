@@ -244,7 +244,7 @@ export default function IsoCity({ tx, selected, focus, onSelect, spotlight, extr
   const cur = tx.find((t) => t.id === selected);
   const target = layout.pos.get(selected) ?? null;
   return (
-    <div className="glass relative h-full min-h-[280px] overflow-hidden !p-0" style={{ background: "radial-gradient(900px 500px at 50% 35%, #232a5c 0%, #181c34 70%)" }}>
+    <div role="region" aria-label="Isometric map of the 12 transformers. Towers are tall when loaded. Use the transformer row below the map to select one with the keyboard." className="glass relative h-full min-h-[200px] overflow-hidden !p-0" style={{ background: "radial-gradient(900px 500px at 50% 35%, #232a5c 0%, #181c34 70%)" }}>
       <Canvas orthographic dpr={[1, 2]} camera={{ position: [40, 40, 40], zoom: 18, near: -400, far: 400 }} gl={{ antialias: true }} onPointerMissed={() => setHover(null)}
         style={{ cursor: hover ? "pointer" : "grab" }}>
         <ambientLight intensity={0.9} />

@@ -14,9 +14,9 @@ export default function KpiStrip({ compact = false }: { compact?: boolean }) {
   }, []);
   if (!k.length) return null;
   return (
-    <section aria-label="Key figures" className={compact ? "flex flex-wrap gap-2" : "grid grid-cols-2 gap-3 md:grid-cols-5"}>
+    <section aria-label="Key figures" className={compact ? "flex gap-2 overflow-x-auto pb-0.5 lg:flex-wrap" : "grid grid-cols-2 gap-3 md:grid-cols-5"}>
       {k.map((x) => (
-        <div key={x.figure_id} className={compact ? "glass flex items-baseline gap-2 !rounded-lg px-3 py-1" : "glass px-4 py-3"}>
+        <div key={x.figure_id} className={compact ? "glass flex shrink-0 items-baseline gap-2 !rounded-lg px-3 py-1" : "glass px-4 py-3"}>
           <div className={compact ? "text-[10px] uppercase tracking-wider text-mist/60" : "text-[11px] uppercase tracking-wider text-mist/60"}>{x.label}</div>
           <div className={compact ? "text-base font-bold text-white" : "text-2xl font-bold text-white"}>
             {x.has_data ? <Fig id={x.figure_id} value={x.value} unit={x.unit} decimals={0} /> : <span className="text-mist/40" title="No data yet">–</span>}

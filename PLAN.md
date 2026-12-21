@@ -56,5 +56,5 @@ Checklist (each step ends with tests where relevant, a browser check, a tick her
 - [x] 18. Isometric city scene: ground, roads, towers, rings, feeders, flow dots, hover, click, camera ease; remove MapLibre and deck.gl
 - [x] 19. Live panel: step rail, headline + actor badge, ticking checklist, collapsed finished steps, inline approval cards, "Right now" line
 - [x] 20. Map spotlight for each step (Detect to Restore) plus cause and confidence labels
-- [ ] 21. Phone and tablet layout, accessibility (live narration for screen readers, reduced motion), performance pass
+- [x] 21. Phone and tablet layout, accessibility (live narration for screen readers, reduced motion), performance pass
 - [ ] 22. Update README and demo script for the new layout; full run-through of both scenarios and a custom one; final push

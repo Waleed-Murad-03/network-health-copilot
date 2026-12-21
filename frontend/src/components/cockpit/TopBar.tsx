@@ -14,9 +14,9 @@ export interface TopBarProps {
 }
 
 export default function TopBar({ alarms, connected, ollama, activepieces, selected, mailCount, onOpen }: TopBarProps) {
-  const btn = "rounded-lg border border-white/15 px-3 py-1.5 text-xs text-mist transition hover:bg-white/10 active:scale-95";
+  const btn = "shrink-0 whitespace-nowrap rounded-lg border border-white/15 px-3 py-1.5 text-xs text-mist transition hover:bg-white/10 active:scale-95";
   return (
-    <header className="flex flex-col gap-2">
+    <header className="flex shrink-0 flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           {/* Logo on a white badge = the brand book's full-colour variant; never recoloured or stretched */}
@@ -24,11 +24,11 @@ export default function TopBar({ alarms, connected, ollama, activepieces, select
             <img src="/esyasoft-logo.png" alt="Esyasoft" width={151} height={31} className="block h-[24px] w-[117px] max-w-none" />
           </span>
           <div className="border-l border-white/15 pl-3">
-            <h1 className="text-lg leading-tight text-white md:text-xl">Network Health Copilot</h1>
-            <p className="text-[11px] text-mist/70">Pune distribution network · synthetic data · {alarms ? <b className="text-alert">{alarms} in alarm</b> : "all transformers healthy"}</p>
+            <h1 className="text-base leading-tight text-white md:text-xl">Network Health Copilot</h1>
+            <p className="hidden text-[11px] text-mist/70 sm:block">Pune distribution network · synthetic data · {alarms ? <b className="text-alert">{alarms} in alarm</b> : "all transformers healthy"}</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 lg:flex-wrap lg:overflow-visible">
           <button className={btn} onClick={() => onOpen("details")}>Details · {selected}</button>
           <button className={btn} onClick={() => onOpen("charts")}>Charts</button>
           <button className={btn} onClick={() => onOpen("audit")}>Audit log</button>
