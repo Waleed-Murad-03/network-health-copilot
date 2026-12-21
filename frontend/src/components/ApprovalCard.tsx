@@ -26,7 +26,7 @@ export default function ApprovalCard({ a, canDecide }: { a: AgentAction; canDeci
   const pred = Object.values(a.predicted ?? {});
   return (
     <motion.div layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-      className={`rounded-xl border p-4 ${a.status === "pending" ? "border-warn/40 bg-warn/5" : "border-ink/10 bg-ink/[.03]"}`}>
+      className={`rounded-2xl p-4 ${a.status === "pending" ? "bg-warn/10 ring-1 ring-warn/40" : "bg-ink/[.05]"}`}>
       <div className="flex items-start justify-between gap-3">
         <div>
           {a.round > 0 && <div className="mb-0.5 text-[10px] uppercase tracking-wider text-warn">Alternative after your rejection</div>}
@@ -63,14 +63,14 @@ export default function ApprovalCard({ a, canDecide }: { a: AgentAction; canDeci
           {rejecting ? (
             <div className="flex flex-wrap items-center gap-2">
               <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (optional)"
-                className="min-w-[200px] flex-1 rounded-lg border border-ink/15 bg-surface/70 px-3 py-2 text-xs text-ink outline-none focus:border-alert" />
-              <button disabled={busy || !canDecide} onClick={() => send("reject")} className="rounded-lg bg-[#c62828] px-4 py-2 text-xs text-white transition hover:brightness-110 active:scale-95 disabled:opacity-40">Confirm reject</button>
-              <button onClick={() => setRejecting(false)} className="rounded-lg border border-ink/15 px-3 py-2 text-xs text-mist">Back</button>
+                className="field min-w-[160px] flex-1" />
+              <button disabled={busy || !canDecide} onClick={() => send("reject")} className="pill pill-red">Confirm reject</button>
+              <button onClick={() => setRejecting(false)} className="pill pill-soft">Back</button>
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <button disabled={busy || !canDecide} onClick={() => send("approve")} className="rounded-lg bg-green px-5 py-2 text-xs text-deep transition hover:brightness-110 active:scale-95 disabled:opacity-40">Approve</button>
-              <button disabled={busy || !canDecide} onClick={() => setRejecting(true)} className="rounded-lg border border-alert/60 px-5 py-2 text-xs text-bad transition hover:bg-alert/10 active:scale-95 disabled:opacity-40">Reject</button>
+              <button disabled={busy || !canDecide} onClick={() => send("approve")} className="pill pill-green !px-6">Approve</button>
+              <button disabled={busy || !canDecide} onClick={() => setRejecting(true)} className="pill pill-red-soft !px-6">Reject</button>
               {!canDecide && <span className="text-[11px] text-muted">Waiting for the agent to be ready…</span>}
             </div>
           )}

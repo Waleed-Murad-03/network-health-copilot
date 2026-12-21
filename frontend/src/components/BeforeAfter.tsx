@@ -53,7 +53,7 @@ export default function BeforeAfter({ s, dt }: { s: AgentStep; dt: string }) {
   const all: [string, string][] = [["loading_pct", "Loading"], ["top_oil_c", "Top-oil"], ["imbalance_pct", "Imbalance"], ["min_voltage_v", "End voltage"]];
   const rows = volt ? all.filter(([k]) => k === "min_voltage_v") : all.filter(([k]) => k !== "min_voltage_v" || !s.extra?.metrics).slice(0, 4);
   return (
-    <div className="mt-3 rounded-xl border border-ink/10 bg-surface/50 p-3">
+    <div className="mt-3 rounded-2xl bg-ink/[.05] p-3">
       <div className="grid gap-4 md:grid-cols-2">
         {volt ? <MiniChart h={h} k="min_voltage_v" label="Lowest end-of-feeder voltage" unit="V" limit={216} limitLabel="216 V floor" /> : <>
           <MiniChart h={h} k="loading_pct" label="Transformer loading" unit="%" limit={100} limitLabel="100% limit" />
@@ -66,7 +66,7 @@ export default function BeforeAfter({ s, dt }: { s: AgentStep; dt: string }) {
             const b = fig(`before_${k}`), a = fig(`after_${k}`);
             if (!a || !b) return null;
             return (
-              <div key={k} className="rounded-lg bg-ink/5 p-2 text-xs text-mist">
+              <div key={k} className="rounded-xl bg-ink/[.06] p-2 text-xs text-mist">
                 <div className="text-[10px] uppercase tracking-wider text-muted">{label}</div>
                 <span className="text-muted"><Fig id={b.figure_id} value={b.value} unit={b.unit} /></span>{" → "}
                 <b className="text-leaf"><Fig id={a.figure_id} value={a.value} unit={a.unit} /></b>

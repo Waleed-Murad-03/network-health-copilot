@@ -4,6 +4,7 @@ import type { AgentBeat, AgentRun } from "../lib/types";
 import ApprovalCard from "./ApprovalCard";
 import BeforeAfter from "./BeforeAfter";
 import { StepBody } from "./AgentTimeline";
+import KpiStrip from "./KpiStrip";
 
 export const NAMES = ["Detect", "Analyse", "Diagnose", "Recommend", "Orchestrate", "Restore & learn"];
 const FALLBACK = ["The system sees something is wrong", "Working out what is happening", "Finding the most likely cause", "Choosing safe fixes", "Waiting for your decision", "Checking the fix worked"];
@@ -86,7 +87,7 @@ export default function LivePanel({ run, selected, onRun }: { run: AgentRun | nu
       <p className="sr-only" role="status" aria-live="polite">{lastBeat ? `${lastBeat.step}: ${lastBeat.text}` : ""}</p>
 
       <div ref={scroller} className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-        {!run && <p className="rounded-xl border border-ink/10 p-3 text-sm text-muted">When a transformer goes over its limit, this panel tells you, in plain words, what is happening at that second and who is doing it: the rules, the simulator, the AI, or you.</p>}
+        {!run && <><KpiStrip bento />{!run && <p className="rounded-2xl bg-ink/[.05] p-3 text-sm text-muted">When a transformer goes over its limit, this panel tells you, in plain words, what is happening at that second and who is doing it: the rules, the simulator, the AI, or you.</p>}</>}
 
         {run && (
           <div className="rounded-xl border border-green/40 bg-green/[.07] p-3">

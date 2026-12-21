@@ -1,18 +1,19 @@
 import { useState } from "react";
 import { postCause, resetScenario } from "../lib/api";
 import type { Tx } from "../lib/types";
+import Segmented from "./hud/Segmented";
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+const Chevron = () => <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="ml-auto text-muted" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>;
+
+function Slider({ label, value, min, max, unit, onChange }: { label: string; value: number; min: number; max: number; unit: string; onChange: (v: number) => void }) {
   return (
-    <label className="block">
-      <span className="mb-1 block text-xs uppercase tracking-wider text-muted">{label}</span>
-      {children}
-    </label>
+    <div className="px-4 py-3">
+      <div className="mb-2 flex items-baseline justify-between text-sm"><span className="text-mist">{label}</span><b className="tabular-nums text-ink">{unit === ":00" ? String(value).padStart(2, "0") : value}{unit === ":00" ? ":00" : ` ${unit}`}</b></div>
+      <input type="range" className="mac" min={min} max={max} step={1} value={value} aria-label={label}
+        style={{ ["--p" as string]: `${((value - min) / (max - min)) * 100}%` }} onChange={(e) => onChange(+e.target.value)} />
+    </div>
   );
 }
-const field = "w-full rounded-lg border border-ink/10 bg-surface/70 px-3 py-2 text-sm text-ink outline-none focus:border-green";
-const btn = "rounded-lg bg-green px-4 py-2 text-xs text-deep transition hover:brightness-110 active:scale-95 disabled:opacity-40";
-const ghost = "rounded-lg border border-ink/15 px-4 py-2 text-xs text-mist transition hover:border-green hover:text-ink active:scale-95";
 
 export default function ControlPanel({ tx, selected, onSelect }: { tx: Tx[]; selected: string; onSelect: (id: string) => void }) {
   const [phase, setPhase] = useState<"L1" | "L2" | "L3">("L2");
@@ -26,58 +27,55 @@ export default function ControlPanel({ tx, selected, onSelect }: { tx: Tx[]; sel
   };
 
   return (
-    <section className="glass flex h-full flex-col gap-3 overflow-y-auto p-4">
-      <div>
+    <section className="glass flex h-full flex-col gap-4 overflow-y-auto p-4">
+      <div className="dock-hide">
         <h2 className="text-base text-ink">Causes</h2>
         <p className="text-xs text-muted">Change what happens on the network. The simulator recalculates everything.</p>
       </div>
 
-      <Row label="Transformer">
-        <select className={field} value={selected} onChange={(e) => onSelect(e.target.value)}>
-          {tx.map((t) => <option key={t.id} value={t.id}>{t.id} · {t.name}</option>)}
-        </select>
-      </Row>
-
-      <div className="rounded-xl border border-ink/10 p-3">
-        <h3 className="mb-2 text-sm text-ink">EV chargers (22 kW)</h3>
-        <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
-          <Row label="Phase">
-            <select className={field} value={phase} onChange={(e) => setPhase(e.target.value as "L1")}>
-              {["L1", "L2", "L3"].map((p) => <option key={p}>{p}</option>)}
-            </select>
-          </Row>
-          <Row label="How many">
-            <input className={field} type="number" min={1} max={30} value={n} onChange={(e) => setN(+e.target.value)} />
-          </Row>
-          <button className={btn} onClick={() => run({ cause: "add_chargers", dt_id: selected, phase, n })}>Add</button>
+      <div>
+        <div className="sec">Transformer</div>
+        <div className="group p-2">
+          <select className="field" aria-label="Transformer" value={selected} onChange={(e) => onSelect(e.target.value)}>
+            {tx.map((t) => <option key={t.id} value={t.id}>{t.id} · {t.name}</option>)}
+          </select>
         </div>
       </div>
 
-      <div className="rounded-xl border border-ink/10 p-3">
-        <h3 className="mb-2 text-sm text-ink">New houses (far end of feeder)</h3>
-        <div className="grid grid-cols-[1fr_auto] items-end gap-2">
-          <Row label="How many">
-            <input className={field} type="number" min={1} max={100} value={houses} onChange={(e) => setHouses(+e.target.value)} />
-          </Row>
-          <button className={btn} onClick={() => run({ cause: "add_houses", dt_id: selected, n: houses })}>Connect</button>
+      <div>
+        <div className="sec">EV chargers (22 kW)</div>
+        <div className="group">
+          <div className="lrow"><span className="w-24 shrink-0 text-sm text-mist">Phase</span><div className="min-w-0 flex-1"><Segmented label="Phase" value={phase} options={["L1", "L2", "L3"] as const} onChange={setPhase} /></div></div>
+          <label className="lrow"><span className="w-24 shrink-0 text-sm text-mist">How many</span><input className="field !w-24 text-right tabular-nums" type="number" min={1} max={30} value={n} onChange={(e) => setN(+e.target.value)} /></label>
+          <div className="p-2"><button className="pill pill-green w-full" onClick={() => run({ cause: "add_chargers", dt_id: selected, phase, n })}>Add {n} chargers on {phase}</button></div>
         </div>
       </div>
 
-      <Row label={`Outdoor temperature: ${cur?.outdoor_temp_c ?? "…"} °C`}>
-        <input type="range" min={15} max={48} step={1} className="w-full accent-[#3bb44a]"
-          value={cur?.outdoor_temp_c ?? 30} onChange={(e) => run({ cause: "outdoor_temp", value: +e.target.value })} />
-      </Row>
-      <Row label={`Time of day: ${String(cur?.hour ?? 19).padStart(2, "0")}:00`}>
-        <input type="range" min={0} max={23} step={1} className="w-full accent-[#3bb44a]"
-          value={cur?.hour ?? 19} onChange={(e) => run({ cause: "hour", value: +e.target.value })} />
-      </Row>
-
-      <div className="flex flex-wrap gap-2">
-        <button className={ghost} onClick={() => { onSelect("DT-08"); run({ cause: "add_chargers", dt_id: "DT-08", phase: "L2", n: 8 }); }}>Scenario 1: EV hub</button>
-        <button className={ghost} onClick={() => { onSelect("DT-04"); run({ cause: "add_houses", dt_id: "DT-04", n: 20 }); }}>Scenario 2: low voltage</button>
-        <button className={ghost} onClick={() => { resetScenario(); setMsg("Back to the healthy baseline."); }}>Reset</button>
+      <div>
+        <div className="sec">New houses (far end of feeder)</div>
+        <div className="group">
+          <label className="lrow"><span className="w-24 shrink-0 text-sm text-mist">How many</span><input className="field !w-24 text-right tabular-nums" type="number" min={1} max={100} value={houses} onChange={(e) => setHouses(+e.target.value)} /></label>
+          <div className="p-2"><button className="pill pill-green w-full" onClick={() => run({ cause: "add_houses", dt_id: selected, n: houses })}>Connect {houses} houses</button></div>
+        </div>
       </div>
-      {msg && <p className="text-xs text-leaf">{msg}</p>}
+
+      <div>
+        <div className="sec">Weather and time</div>
+        <div className="group">
+          <Slider label="Outdoor temperature" unit="°C" min={15} max={48} value={cur?.outdoor_temp_c ?? 30} onChange={(v) => run({ cause: "outdoor_temp", value: v })} />
+          <Slider label="Time of day" unit=":00" min={0} max={23} value={cur?.hour ?? 19} onChange={(v) => run({ cause: "hour", value: v })} />
+        </div>
+      </div>
+
+      <div>
+        <div className="sec">Ready-made cases</div>
+        <div className="group">
+          <button className="lrow text-sm text-ink" onClick={() => { onSelect("DT-08"); run({ cause: "add_chargers", dt_id: "DT-08", phase: "L2", n: 8 }); }}>Scenario 1: EV hub<Chevron /></button>
+          <button className="lrow text-sm text-ink" onClick={() => { onSelect("DT-04"); run({ cause: "add_houses", dt_id: "DT-04", n: 20 }); }}>Scenario 2: low voltage<Chevron /></button>
+          <button className="lrow text-sm text-bad" onClick={() => { resetScenario(); setMsg("Back to the healthy baseline."); }}>Reset<Chevron /></button>
+        </div>
+      </div>
+      {msg && <p className="text-xs text-leaf" role="status">{msg}</p>}
     </section>
   );
 }

@@ -69,9 +69,9 @@ body {
 
 /* Typography from the brand book */
 h1 { font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; }
-h2 { font-weight: 700; text-transform: uppercase; letter-spacing: 0.015em; }
+h2 { font-weight: 700; letter-spacing: -0.01em; }
 h3 { font-weight: 600; letter-spacing: 0.01em; }
-button { font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
+button { font-weight: 600; }
 
 .glass {
   background: var(--glass-bg);
@@ -98,3 +98,34 @@ button { font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
 .dock-body section[aria-label="Network health agent"] > div:first-child > div:first-child { display: none; }
 .dock-body section[aria-label="Network health agent"] > div:first-child { justify-content: flex-end; margin-bottom: 0.5rem; }
 .dock-body section.glass > h2:first-child { display: none; }
+
+/* ---- Mac-style controls ---- */
+.field { width: 100%; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--ink) 7%, transparent); padding: 9px 12px; font-size: 14px; color: var(--ink); outline: none; transition: box-shadow .2s, background .2s; }
+.field:focus { box-shadow: 0 0 0 2px var(--c-green); }
+select.field { appearance: none; padding-right: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a90a5' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+.pill { border-radius: 9999px; padding: 8px 18px; font-size: 13px; font-weight: 600; transition: transform .25s cubic-bezier(.34,1.45,.64,1), filter .2s, background .2s; }
+.pill:active { transform: scale(.95); }
+.pill:disabled { opacity: .4; pointer-events: none; }
+.pill-green { background: #3bb44a; color: #181c34; }
+.pill-green:hover { filter: brightness(1.08); }
+.pill-soft { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
+.pill-soft:hover { background: color-mix(in srgb, var(--ink) 15%, transparent); }
+.pill-red { background: #c62828; color: #fff; }
+.pill-red-soft { background: color-mix(in srgb, #ef4444 14%, transparent); color: var(--bad); }
+.pill-red-soft:hover { background: color-mix(in srgb, #ef4444 22%, transparent); }
+
+.group { border-radius: 16px; background: color-mix(in srgb, var(--ink) 5%, transparent); overflow: hidden; }
+.group > * + * { border-top: 0.5px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.lrow { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 46px; width: 100%; text-align: left; }
+button.lrow { transition: background .2s; }
+button.lrow:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+button.lrow:active { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.sec { padding: 0 6px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+
+input[type="range"].mac { -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 99px; outline: none;
+  background: linear-gradient(to right, #3bb44a var(--p, 50%), color-mix(in srgb, var(--ink) 16%, transparent) var(--p, 50%)); }
+input[type="range"].mac::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35), 0 0 0 .5px rgba(0,0,0,.1); cursor: grab; transition: transform .2s cubic-bezier(.34,1.45,.64,1); }
+input[type="range"].mac::-webkit-slider-thumb:active { transform: scale(1.15); }
+input[type="range"].mac::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.dock-body section.glass > div.mb-2:has(> h2) h2 { display: none; }
+.dock-body .dock-hide { display: none; }
