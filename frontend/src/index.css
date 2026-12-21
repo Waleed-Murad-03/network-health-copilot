@@ -91,3 +91,10 @@ button { font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Panels shown inside the dock lose their own glass, the dock is the glass */
+.dock-body .glass { background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 0; }
+@keyframes tickIn { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+.dock-body section[aria-label="Network health agent"] > div:first-child > div:first-child { display: none; }
+.dock-body section[aria-label="Network health agent"] > div:first-child { justify-content: flex-end; margin-bottom: 0.5rem; }
+.dock-body section.glass > h2:first-child { display: none; }

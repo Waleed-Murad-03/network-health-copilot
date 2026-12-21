@@ -11,9 +11,17 @@ import Detail from "./components/Detail";
 import AuditLog from "./components/AuditLog";
 import LivePanel from "./components/LivePanel";
 import ErrorBoundary from "./components/ErrorBoundary";
+import StageShell from "./components/hud/StageShell";
 
 const IsoCity = lazy(() => import("./components/IsoCity"));   // 3D city loads on demand
 const TransformerCard3D = lazy(() => import("./components/TransformerCard3D"));   // three.js loads on demand
+
+function useWide() {
+  const q = "(min-width: 1024px)";
+  const [w, setW] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => { const m = window.matchMedia(q); const f = () => setW(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  return w;
+}
 
 type Health = { backend: string; ollama: string; activepieces: string };
 
@@ -25,6 +33,7 @@ export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [drawer, setDrawer] = useState<null | "details" | "charts" | "audit" | "mailbox">(null);
   const [mailCount, setMailCount] = useState(0);
+  const wide = useWide();
   const [tab, setTab] = useState<"map" | "agent" | "causes">("map");
 
   useEffect(() => {
@@ -66,6 +75,20 @@ export default function App() {
   const extras = { causeLabel: diag?.extra?.cause as string | undefined, confidence: conf?.value, ghostLoading: ghost, ghostText };
   useEffect(() => { if (run?.status === "awaiting_approval") setTab("agent"); }, [run?.status, run?.run_id]);
   const runAgent = () => fetch("/api/agent/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dt_id: selected }) });
+
+  if (wide) {
+    return (
+      <LineageProvider>
+        {!connected && (
+          <div role="alert" className="fixed left-1/2 top-[76px] z-40 -translate-x-1/2 rounded-full border border-warn/50 bg-[var(--glass-solid)] px-4 py-1.5 text-sm text-warn shadow-lg">
+            Lost the connection to the simulator. Showing the last values; reconnecting automatically…
+          </div>
+        )}
+        <StageShell tx={tx} audit={audit} run={run} connected={connected} ollama={health?.ollama === "up"} activepieces={health?.activepieces === "up"}
+          selected={selected} focus={focus} select={select} spotlight={spotlight} extras={extras} alarms={alarms} mailCount={mailCount} runAgent={runAgent} />
+      </LineageProvider>
+    );
+  }
 
   return (
     <LineageProvider>

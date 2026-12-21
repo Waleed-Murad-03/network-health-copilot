@@ -218,23 +218,47 @@ function Feeder({ t, pts }: { t: Tx; pts: P2[] }) {
 }
 
 /* ---------- camera: fixed isometric angle, smooth fly-to, wheel zoom, drag to pan ---------- */
-function Rig({ layout, target, nonce, overview }: { layout: Layout; target: P2 | null; nonce: number; overview: number }) {
+export interface Insets { l: number; r: number; t: number; b: number }
+const ZERO: Insets = { l: 0, r: 0, t: 0, b: 0 };
+
+function Rig({ layout, target, nonce, overview, insets, zoomCmd }: { layout: Layout; target: P2 | null; nonce: number; overview: number; insets: Insets; zoomCmd: { n: number; f: number } }) {
   const controls = useRef<any>(null);
   const { camera, size } = useThree();
   const anim = useRef<{ t: THREE.Vector3; z: number } | null>(null);
-  const fit = () => Math.min(size.width / (layout.du + 6), size.height / (layout.dv + 9));
+  const off = useRef({ x: 0, y: 0 });
+  // zoom that fits the whole city into the part of the screen that is not covered by floating panels
+  const fit = () => Math.min((size.width - insets.l - insets.r) / (layout.du + 6), (size.height - insets.t - insets.b) / (layout.dv + 9));
   const started = useRef(false);
   useEffect(() => {                         // first fit, and on "City overview"
     const c = controls.current; if (!c) return;
     if (!started.current) { started.current = true; camera.zoom = fit(); camera.updateProjectionMatrix(); c.target.set(0, 0, 0); camera.position.set(40, 40, 40); c.update(); return; }
     anim.current = { t: new THREE.Vector3(0, 0, 0), z: fit() };
   }, [overview, layout.radius, size.width > 0]);
+  useEffect(() => {                         // panels opened or closed: re-frame the city
+    if (!started.current) return;
+    const c = controls.current;
+    anim.current = { t: c ? c.target.clone() : new THREE.Vector3(), z: camera.zoom * (fit() / Math.max(fitRef.current, 1)) };
+    fitRef.current = fit();
+  }, [insets.l, insets.r, insets.t, insets.b]);
+  const fitRef = useRef(0); fitRef.current ||= fit();
   useEffect(() => {                         // fly to the selected transformer
     if (!nonce || !target) return;
     anim.current = { t: new THREE.Vector3(target[0], 0, target[1]), z: Math.max(fit() * 1.9, 30) };
   }, [nonce]);
+  useEffect(() => {                         // + and - buttons
+    if (!zoomCmd.n) return;
+    const c = controls.current;
+    anim.current = { t: c ? c.target.clone() : new THREE.Vector3(), z: Math.min(90, Math.max(8, camera.zoom * zoomCmd.f)) };
+  }, [zoomCmd.n]);
   useFrame((_, dt) => {
-    const c = controls.current, a = anim.current; if (!c || !a) return;
+    const c = controls.current; if (!c) return;
+    // slide the picture so the middle of the free area sits in the middle of the view
+    const k0 = reduceMotion ? 1 : 1 - Math.exp(-dt * 6), ox = (insets.r - insets.l) / 2, oy = (insets.b - insets.t) / 2;
+    if (Math.abs(off.current.x - ox) > 0.3 || Math.abs(off.current.y - oy) > 0.3) {
+      off.current.x += (ox - off.current.x) * k0; off.current.y += (oy - off.current.y) * k0;
+      camera.setViewOffset(size.width, size.height, off.current.x, off.current.y, size.width, size.height);
+    }
+    const a = anim.current; if (!a) return;
     const k = reduceMotion ? 1 : 1 - Math.exp(-dt * 3.2), delta = a.t.clone().sub(c.target).multiplyScalar(k);
     camera.position.add(delta); c.target.add(delta);
     camera.zoom += (a.z - camera.zoom) * k; camera.updateProjectionMatrix(); c.update();
@@ -243,15 +267,16 @@ function Rig({ layout, target, nonce, overview }: { layout: Layout; target: P2 |
   return <OrbitControls ref={controls} makeDefault enableRotate={false} screenSpacePanning minZoom={8} maxZoom={90} zoomSpeed={0.8} onStart={() => { anim.current = null; }} mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} />;
 }
 
-export default function IsoCity({ tx, selected, focus, onSelect, spotlight, extras = {} }: { tx: Tx[]; selected: string; focus: number; onSelect: (id: string) => void; spotlight?: Spotlight | null; extras?: SpotExtras }) {
+export default function IsoCity({ tx, selected, focus, onSelect, spotlight, extras = {}, stage = false, insets = ZERO }: { tx: Tx[]; selected: string; focus: number; onSelect: (id: string) => void; spotlight?: Spotlight | null; extras?: SpotExtras; stage?: boolean; insets?: Insets }) {
   const layout = useMemo(() => makeLayout(tx), [tx.length > 0]);          // positions never change, so build once
   const SC = useScene();
   const [hover, setHover] = useState<string | null>(null);
   const [overview, setOverview] = useState(0);
+  const [zoomCmd, setZoomCmd] = useState({ n: 0, f: 1 });
   const cur = tx.find((t) => t.id === selected);
   const target = layout.pos.get(selected) ?? null;
   return (
-    <div role="region" aria-label="Isometric map of the 12 transformers. Towers are tall when loaded. Use the transformer row below the map to select one with the keyboard." className="glass relative h-full min-h-[200px] overflow-hidden !p-0" style={{ background: `radial-gradient(900px 500px at 50% 35%, ${SC.bgFrom} 0%, ${SC.bgTo} 70%)` }}>
+    <div role="region" aria-label="Isometric map of the 12 transformers. Towers are tall when loaded. Use the transformer row below the map to select one with the keyboard." className={stage ? "absolute inset-0 overflow-hidden" : "glass relative h-full min-h-[200px] overflow-hidden !p-0"} style={{ background: `radial-gradient(900px 500px at 50% 35%, ${SC.bgFrom} 0%, ${SC.bgTo} 70%)` }}>
       <Canvas orthographic dpr={[1, 2]} camera={{ position: [40, 40, 40], zoom: 18, near: -400, far: 400 }} gl={{ antialias: true }} onPointerMissed={() => setHover(null)}
         style={{ cursor: hover ? "pointer" : "grab" }}>
         <ambientLight intensity={0.9} />
@@ -264,9 +289,32 @@ export default function IsoCity({ tx, selected, focus, onSelect, spotlight, extr
         {spotlight && layout.pos.get(spotlight.dt_id) && tx.find((x) => x.id === spotlight.dt_id) && (
           <SpotFX spot={spotlight} extras={extras} t={tx.find((x) => x.id === spotlight.dt_id)!} p={layout.pos.get(spotlight.dt_id)!} far={layout.feeder.get(spotlight.dt_id)!.at(-1)!} />
         )}
-        <Rig layout={layout} target={target} nonce={focus} overview={overview} />
+        <Rig layout={layout} target={target} nonce={focus} overview={overview} insets={insets} zoomCmd={zoomCmd} />
       </Canvas>
 
+      {stage ? (
+        <>
+          <div className="pointer-events-none absolute flex flex-col items-end gap-2 transition-[right,bottom] duration-500" style={{ right: insets.r + 12, bottom: insets.b + 12 }}>
+            <div className="glass pointer-events-auto flex flex-col gap-0.5 !rounded-2xl p-1">
+              {[["+", "Zoom in", 1.35], ["\u2212", "Zoom out", 1 / 1.35]].map(([g, l, f]) => (
+                <button key={l as string} aria-label={l as string} title={l as string} onClick={() => setZoomCmd((z) => ({ n: z.n + 1, f: f as number }))}
+                  className="grid h-9 w-9 place-items-center !rounded-xl !border-0 !p-0 text-lg text-mist transition hover:bg-ink/10 active:scale-90">{g}</button>
+              ))}
+              <span className="mx-2 h-px bg-ink/15" />
+              <button aria-label="Fit the whole city" title="Fit the whole city" onClick={() => setOverview((n) => n + 1)}
+                className="grid h-9 w-9 place-items-center !rounded-xl !border-0 !p-0 text-mist transition hover:bg-ink/10 active:scale-90">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+              </button>
+            </div>
+            <div className="glass pointer-events-none flex flex-wrap justify-end gap-x-3 gap-y-1 !rounded-full px-3 py-1.5 text-[11px] text-mist">
+              {[["Healthy", COL.ok], ["Watch", COL.warn], ["Alarm", COL.alarm], ["Power flow", COL.flowOk]].map(([l, c]) => (
+                <span key={l} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: c }} />{l}</span>
+              ))}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
       <div className="pointer-events-none absolute left-4 top-4">
         <h2 className="text-sm text-ink">Network map · Pune</h2>
         <p className="text-[11px] text-muted">Tower height = loading. Click a tower to select it. Drag to move, scroll to zoom.</p>
@@ -290,6 +338,8 @@ export default function IsoCity({ tx, selected, focus, onSelect, spotlight, extr
         ))}
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: COL.flowOk }} />Power flow</span>
       </div>
+        </>
+      )}
     </div>
   );
 }
