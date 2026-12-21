@@ -23,3 +23,6 @@ export async function getLineage(id: string): Promise<Lineage> {
 
 export const statusColor = (s: string) =>
   s === "alarm" ? "var(--color-alert)" : s === "warn" ? "var(--color-warn)" : "var(--color-green)";
+
+/** Status colour safe for text (passes contrast on glass in both themes). */
+export const statusText = (s: string) => (s === "alarm" ? "var(--bad)" : s === "warn" ? "var(--warn)" : "var(--leaf)");

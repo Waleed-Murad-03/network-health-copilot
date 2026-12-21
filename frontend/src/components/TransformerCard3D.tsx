@@ -3,7 +3,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Sparkles } from "@react-three/drei";
 import * as THREE from "three";
 import type { Tx } from "../lib/types";
-import { statusColor } from "../lib/api";
+import { statusColor, statusText } from "../lib/api";
 import { Fig } from "./Fig";
 
 const GREEN = new THREE.Color("#3bb44a"), AMBER = new THREE.Color("#f59e0b"), RED = new THREE.Color("#ef4444");
@@ -116,7 +116,7 @@ export default function TransformerCard3D({ t }: { t: Tx | undefined }) {
         </div>
       </div>
       <span className="pointer-events-none absolute right-4 top-4 rounded-full px-3 py-1 text-xs font-bold uppercase"
-        style={{ color: statusColor(t.status), border: `1px solid ${statusColor(t.status)}` }}>{t.status}</span>
+        style={{ color: statusText(t.status), border: `1px solid ${statusColor(t.status)}` }}>{t.status}</span>
     </section>
   );
 }

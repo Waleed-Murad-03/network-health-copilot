@@ -57,7 +57,7 @@ Checklist (each step ends with tests where relevant, a browser check, a tick her
 - [x] 19. Live panel: step rail, headline + actor badge, ticking checklist, collapsed finished steps, inline approval cards, "Right now" line
 - [x] 20. Map spotlight for each step (Detect to Restore) plus cause and confidence labels
 - [x] 21. Phone and tablet layout, accessibility (live narration for screen readers, reduced motion), performance pass
-- [ ] 22. Update README and demo script for the new layout; full run-through of both scenarios and a custom one; final push (folded into step 29 of Phase 3, so the docs are written once, after the Mac-style redesign)
+- [x] 22. (folded into 29) Update README and demo script for the new layout; full run-through of both scenarios and a custom one; final push (folded into step 29 of Phase 3, so the docs are written once, after the Mac-style redesign)
 
 ## Phase 3: Mac-style "glass stage" UI + light and dark theme (steps 23 to 29)
 The manager's feedback: give the whole UI a **macOS feel**, like the Compute Mesh v5 reference and the AI touches in AMI 2.0; effects should play on the screen so the user never scrolls; add a **dark theme (today's) and a light theme** with a toggle.
@@ -81,4 +81,4 @@ Checklist (each step ends with a build, a browser check in both themes, a tick h
 - [x] 26. Motion and materials: spring tokens, fly-in, stagger, boot splash, press and hover feedback, reduced-motion / reduced-transparency / no-blur fallbacks
 - [x] 27. Wow extras: mission island with auto camera and "Resume auto camera" chip, Ctrl+K palette, toasts, right-click menu on a tower
 - [x] 28. Phone and tablet: bottom tab bar, bottom-sheet Dock, narrower dock on tablet, 44 px touch targets
-- [ ] 29. Final polish and proof: both themes at all sizes, contrast check, full run of Scenario 1, 2 and the custom heatwave case, README and demo script (theme, palette, mission island), backend tests, clean-clone build, push
+- [x] 29. Final polish and proof: both themes at all sizes, contrast check, full run of Scenario 1, 2 and the custom heatwave case, README and demo script (theme, palette, mission island), backend tests, clean-clone build, push

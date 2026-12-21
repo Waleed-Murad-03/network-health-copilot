@@ -42,7 +42,7 @@ function Rail({ cur, doneUpTo, onPick }: { cur: number; doneUpTo: number; onPick
         return (
           <li key={n} className="flex flex-1 items-center last:flex-none">
             <button onClick={() => onPick(i)} title={n} aria-label={`${n}${done ? ", done" : now ? ", now" : ""}`} aria-current={now ? "step" : undefined}
-              className={`grid h-6 w-6 shrink-0 place-items-center !rounded-full !border-0 !p-0 text-[11px] font-bold ${done ? "bg-green text-deep" : now ? "animate-pulse bg-green/30 text-leaf ring-1 ring-green" : "bg-ink/10 text-muted"}`}>{done ? "✓" : i + 1}</button>
+              className={`grid h-6 w-6 shrink-0 place-items-center !rounded-full !border-0 !p-0 text-[11px] font-bold ${done ? "bg-green text-deep" : now ? "animate-pulse bg-green/30 text-ink ring-1 ring-green" : "bg-ink/10 text-muted"}`}>{done ? "✓" : i + 1}</button>
             {i < NAMES.length - 1 && <span className={`mx-1 h-0.5 flex-1 rounded ${i < doneUpTo ? "bg-green" : "bg-ink/10"}`} />}
           </li>
         );

@@ -1,4 +1,4 @@
-import { statusColor } from "../lib/api";
+import { statusColor, statusText } from "../lib/api";
 import type { Tx } from "../lib/types";
 import { Fig } from "./Fig";
 
@@ -21,7 +21,7 @@ export default function Detail({ t }: { t: Tx | undefined }) {
           <h2 className="text-base text-ink">{t.id} · {t.name}</h2>
           <p className="text-xs text-muted">{t.area} · {t.rating_kva} kVA · tap {t.tap_pct > 0 ? "+" : ""}{t.tap_pct}% · {t.n_homes} homes · {t.n_chargers} chargers</p>
         </div>
-        <span className="rounded-full px-3 py-1 text-xs font-bold uppercase" style={{ color: statusColor(t.status), background: `color-mix(in srgb, ${statusColor(t.status)} 16%, transparent)` }}>{t.status}</span>
+        <span className="rounded-full px-3 py-1 text-xs font-bold uppercase" style={{ color: statusText(t.status), background: `color-mix(in srgb, ${statusColor(t.status)} 16%, transparent)` }}>{t.status}</span>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <Stat label="Loading" id={f.loading_pct} value={t.loading_pct} unit="%" warn={t.loading_pct > 100} />

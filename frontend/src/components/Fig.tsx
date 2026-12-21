@@ -63,7 +63,7 @@ export function Fig({ id, value, unit = "", decimals = 1, className = "" }:
       onMouseEnter={(e) => id && show(id, e.clientX, e.clientY)}
       onMouseMove={(e) => move(e.clientX, e.clientY)}
       onMouseLeave={hide}>
-      {text}{unit && <span className="ml-0.5 text-[0.7em] opacity-70">{unit}</span>}
+      {text}{unit && <span className="ml-0.5 text-[0.7em]">{unit}</span>}
     </span>
   );
 }
