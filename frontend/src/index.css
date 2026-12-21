@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+/* Brand tokens (Esyasoft brand book v1.0) */
+@theme {
+  --font-sans: "Barlow", system-ui, sans-serif;
+  --color-deep: #181c34;
+  --color-deep-2: #1f2442;
+  --color-green: #3bb44a;
+  --color-olive: #59574c;
+  --color-mist: #d0cfd3;
+  --color-warn: #f59e0b;
+  --color-alert: #ef4444;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: radial-gradient(1200px 700px at 70% -10%, #252b52 0%, var(--color-deep) 60%);
+  color: var(--color-mist);
+  font-family: var(--font-sans);
+  font-weight: 400;
+}
+
+/* Typography from the brand book */
+h1 { font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; }
+h2 { font-weight: 700; text-transform: uppercase; letter-spacing: 0.015em; }
+h3 { font-weight: 600; letter-spacing: 0.01em; }
+button { font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
+
+.glass {
+  background: rgba(31, 36, 66, 0.6);
+  border: 1px solid rgba(208, 207, 211, 0.12);
+  backdrop-filter: blur(14px);
+  border-radius: 16px;
+}

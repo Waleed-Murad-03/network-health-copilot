@@ -14,7 +14,7 @@ Control panel (causes) -> Simulator (pure Python) -> SQLite -> FastAPI + WebSock
 
 ## Checklist (each step ends with a commit and push)
 - [x] 0. Save PLAN.md; create .gitignore (incl. reference/); push
-- [ ] 1. Skeleton: FastAPI health + Vite/Tailwind/Barlow brand tokens + .env.example + README
+- [x] 1. Skeleton: FastAPI health + Vite/Tailwind/Barlow brand tokens + .env.example + README
 - [ ] 2. SQLite schema + synthetic Pune data
 - [ ] 3. Simulator physics, causes, unit tests (both scenarios)
 - [ ] 4. Lineage engine + /api/lineage + tests
