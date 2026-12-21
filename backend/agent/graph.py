@@ -13,8 +13,11 @@ import time
 from typing import Annotated, Awaitable, Callable, TypedDict
 
 from langgraph.graph import END, StateGraph
+from langgraph.types import interrupt
 
 import config
+import db
+from agent import planner as P
 from agent import tools as T
 from agent.llm import OllamaClient
 from agent.validate import invented_numbers
@@ -46,6 +49,8 @@ class S(TypedDict):
     dt_id: str
     steps: Annotated[list, operator.add]
     facts: dict
+    incident_id: int
+    round: int
 
 
 def _flat(results: list[dict]) -> dict:
@@ -79,8 +84,10 @@ def rank_causes(f: dict) -> list[dict]:
 
 class NetworkAgent:
     def __init__(self, sim: Simulator, store: LineageStore, llm: OllamaClient,
-                 emit: Callable[[dict], Awaitable[None]], audit: Callable[..., Awaitable[dict]]):
+                 emit: Callable[[dict], Awaitable[None]], audit: Callable[..., Awaitable[dict]],
+                 on_actions: Callable[[], Awaitable[None]] | None = None):
         self.sim, self.store, self.llm, self.emit, self.audit = sim, store, llm, emit, audit
+        self.on_actions = on_actions or (lambda: asyncio.sleep(0))
 
     # ---------- LLM with guard rail ----------
     async def narrate(self, step: str, task: str, facts: dict, template: str) -> tuple[str, str]:
@@ -226,13 +233,153 @@ class NetworkAgent:
         out = await self.run_step(state, 2, work)
         return out
 
-    def build(self):
+
+    # ---------- Recommend ----------
+    PRED_KEYS = [("loading_pct", "Loading", "%"), ("top_oil_c", "Top-oil", "°C"), ("imbalance_pct", "Imbalance", "%"), ("min_voltage_v", "End voltage", "V")]
+
+    def _attach_prediction(self, ctx, dt: str, key: str, spec: dict, results: list) -> None:
+        """Run the what-if tool for one action and put before/after numbers (with lineage ids) on the spec."""
+        r = T.simulate_action(ctx, dt, key, [(spec["kind"], spec["args"])])
+        results.append(r)
+        pred, parts = {}, []
+        wanted = ["min_voltage_v"] if spec["kind"] == "tap_change" else ["loading_pct", "top_oil_c", "imbalance_pct"]
+        for (metric, label, unit), fig in zip(self.PRED_KEYS, r["figures"]):
+            b, a = r["data"]["before"][metric], r["data"]["after"][metric]
+            pred[metric] = {"label": label, "unit": unit, "before": b, "after": a, "figure_id": fig["figure_id"]}
+            if metric in wanted:
+                parts.append(f"{label} {b}{unit} to {a}{unit}")
+        spec["predicted"] = {k: v for k, v in pred.items() if k in wanted}
+        spec["impact"] = "Expected: " + ", ".join(parts)
+
+    async def recommend(self, state: S) -> dict:
+        dt = state["dt_id"]
+
+        async def work(ctx, st):
+            f = st["facts"]
+            specs = P.plan_actions(f["cause_id"], f, self.sim, dt)
+            conf = {"value": f["confidence"], "figure_id": f"{dt}:diagnosis_confidence"}
+            if conf["figure_id"] in self.store.figures:
+                self.store.add_consumer(conf["figure_id"], "agent", "Recommend")
+                self.store.add_consumer(conf["figure_id"], "screen", "Approval card")
+            results, ids = [], []
+            for i, sp in enumerate(specs):
+                sp["confidence_fig"] = conf
+                if sp["kind"] != "escalate_to_engineer":
+                    self._attach_prediction(ctx, dt, f"a{st['run_id']}_{i}", sp, results)
+                else:
+                    sp["impact"] = "Expected: no change to the network; a person reviews the capacity."
+            real = [sp for sp in specs if sp["kind"] != "escalate_to_engineer"]
+            plan_after = None
+            if len(real) > 1:
+                r = T.simulate_action(ctx, dt, f"plan{st['run_id']}", [(sp["kind"], sp["args"]) for sp in real])
+                results.append(r)
+                plan_after = r["data"]["after"]
+            with db.connect() as con:
+                ids = [P.insert_action(con, st["incident_id"], dt, sp, 0) for sp in specs]
+            await self.on_actions()
+            for aid, sp in zip(ids, specs):
+                await self.audit("agent", "action_proposed", "Recommend", f"#{aid} {sp['title']} ({sp['impact']})")
+            titles = [sp["title"] for sp in specs]
+            tail = f" Together they should bring loading to {plan_after['loading_pct']}% and top-oil to {plan_after['top_oil_c']} °C." if plan_after else (f" {specs[0]['impact']}." if specs else "")
+            tpl = f"I recommend {len(specs)} action{'s' if len(specs) != 1 else ''}: " + "; ".join(titles) + "." + tail
+            facts = {"actions": [{"title": sp["title"], "impact": sp["impact"]} for sp in specs], "plan_after": plan_after}
+            return {"results": results, "facts": {"action_ids": ids}, "narrate_facts": facts, "template": tpl, "extra": {"action_ids": ids},
+                    "task": "Write two plain sentences summarising the recommended plan and what it should achieve. Mention that nothing happens until the engineer approves."}
+        return await self.run_step(state, 3, work)
+
+    # ---------- Orchestrate: wait for a human, then apply what was approved ----------
+    async def _orch_event(self, state: S, status: str, text: str, extra: dict | None = None):
+        await self.emit({"type": "agent_step", "run_id": state["run_id"], "dt_id": state["dt_id"], "index": 4, "step": "Orchestrate",
+                         "status": status, "text": text, "source": "rules", "tools": [], "figures": [], "extra": extra or {}})
+
+    async def orch_start(self, state: S) -> dict:
+        n = P.pending_count(state["incident_id"])
+        await self.audit("agent", "step_started", "Orchestrate", f"waiting for the engineer: {n} action(s) pending")
+        await self._orch_event(state, "running", f"Waiting for your decision on {n} action{'s' if n != 1 else ''}. Nothing changes on the network until you approve.")
+        return {}
+
+    async def orch_wait(self, state: S) -> dict:
+        interrupt({"awaiting_decisions_for_incident": state["incident_id"]})   # graph pauses here until the runner resumes it
+        return {}
+
+    async def orch_apply(self, state: S) -> dict:
+        dt, inc = state["dt_id"], state["incident_id"]
+        applied, rejected, wos = [], [], []
+        for a in P.list_actions(inc):
+            if a["status"] == "approved":
+                P.apply_effect(self.sim, dt, a["kind"], a["args"])
+                wo = f"WO-{inc:03d}-{a['id']}" if a["field_work"] else None
+                P.set_status(a["id"], "done", extra_meta={"work_order": wo})
+                applied.append(a)
+                if wo:
+                    wos.append(wo)
+                await self.audit("simulator", "action_applied", "Orchestrate", f"#{a['id']} {a['title']}" + (f" -> work order {wo}" if wo else ""))
+            elif a["status"] == "rejected" and not a.get("handled"):
+                rejected.append(a)
+                P.set_status(a["id"], "rejected", extra_meta={"handled": True})
+        # Do the approved actions already clear the limits? (what-if with no actions = current settled state)
+        still_alarm = self.sim.what_if(dt, [])["status"] == "alarm"
+        rnd, escalated, new_ids = state["round"], False, []
+        if rejected and still_alarm:
+            with db.connect() as con:
+                if rnd < 1:
+                    for r in rejected:
+                        for sp in P.alternatives(r, self.sim, dt):
+                            ctx = T.Ctx(self.sim, self.store, "Orchestrate")
+                            sp["confidence_fig"] = r.get("confidence")
+                            if sp["kind"] != "escalate_to_engineer":
+                                self._attach_prediction(ctx, dt, f"alt{state['run_id']}_{r['id']}", sp, [])
+                            else:
+                                sp["impact"] = "Expected: no change to the network; a person reviews the capacity."
+                            new_ids.append(P.insert_action(con, inc, dt, sp, 1))
+                    rnd = 1
+                if not new_ids:
+                    esc = P._escalation(dt, "The recommended fixes were rejected, so the limit breach remains")
+                    esc["impact"] = "No change was made to the network."
+                    aid = P.insert_action(con, inc, dt, esc, 2, status="escalated")
+                    escalated = True
+        await self.on_actions()
+        reasons = "; ".join(f"{r['title']}" + (f" ({r['reject_reason']})" if r.get("reject_reason") else "") for r in rejected)
+        if P.pending_count(inc) > 0:
+            titles = "; ".join(a["title"] for a in P.list_actions(inc) if a["status"] == "pending")
+            await self.audit("agent", "replanned", "Orchestrate", f"rejected: {reasons}; alternative: {titles}")
+            await self._orch_event(state, "running", f"You rejected: {reasons}. The transformer is still over its limit, so I prepared an alternative that needs your decision: {titles}.")
+            return {"round": rnd}
+        parts = []
+        if applied:
+            parts.append("Applied: " + "; ".join(a["title"] for a in applied) + ".")
+        if wos:
+            parts.append("Work order" + ("s " if len(wos) > 1 else " ") + ", ".join(wos) + " created for the field crew.")
+        if rejected:
+            parts.append("Rejected: " + reasons + ". Rejected actions changed nothing.")
+        if escalated:
+            parts.append("The limit breach remains with no approved fix, so I escalated it to the duty engineer. Nothing on the network was changed.")
+        text = " ".join(parts) or "No action was taken."
+        await self.audit("agent", "step_done", "Orchestrate", text)
+        rec = {"run_id": state["run_id"], "dt_id": dt, "index": 4, "step": "Orchestrate", "status": "done", "text": text, "source": "rules",
+               "tools": [], "figures": [], "extra": {"applied": [a["title"] for a in applied], "rejected": [r["title"] for r in rejected],
+                                                    "work_orders": wos, "escalated": escalated}}
+        await self.emit({"type": "agent_step", **rec})
+        return {"steps": [rec], "round": rnd}
+
+    def _after_apply(self, state: S) -> str:
+        return "wait" if P.pending_count(state["incident_id"]) > 0 else END
+
+    def build(self, checkpointer=None):
         g = StateGraph(S)
         g.add_node("detect", self.detect)
         g.add_node("analyse", self.analyse)
         g.add_node("diagnose", self.diagnose)
+        g.add_node("recommend", self.recommend)
+        g.add_node("orch_start", self.orch_start)
+        g.add_node("wait", self.orch_wait)
+        g.add_node("orch_apply", self.orch_apply)
         g.set_entry_point("detect")
         g.add_edge("detect", "analyse")
         g.add_edge("analyse", "diagnose")
-        g.add_edge("diagnose", END)
-        return g.compile()
+        g.add_edge("diagnose", "recommend")
+        g.add_edge("recommend", "orch_start")
+        g.add_edge("orch_start", "wait")
+        g.add_edge("wait", "orch_apply")
+        g.add_conditional_edges("orch_apply", self._after_apply, {"wait": "wait", END: END})
+        return g.compile(checkpointer=checkpointer)

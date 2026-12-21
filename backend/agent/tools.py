@@ -106,3 +106,24 @@ def get_voltage_profile(ctx: Ctx, dt_id: str) -> dict:
     data = {"end_voltage_v": s["end_voltage_v"], "min_voltage_v": s["min_voltage_v"], "floor_v": m.VOLTAGE_FLOOR_V, "shortfall_v": short,
             "tap_pct": s["tap_pct"], "loading_pct": s["loading_pct"], "new_homes": c["new_homes"], "feeder_km": c["feeder_km"]}
     return _done(ctx, t, {"dt_id": dt_id}, data, figs)
+
+
+_PRED = (("loading_pct", "loading_pct", "Loading", "%"), ("top_oil_c", "top_oil_target_c", "Top-oil (settled)", "°C"),
+         ("imbalance_pct", "imbalance_pct", "Phase imbalance", "%"), ("min_voltage_v", "min_voltage_v", "End-of-feeder voltage", "V"))
+
+
+def simulate_action(ctx: Ctx, dt_id: str, key: str, actions: list[tuple[str, dict]]) -> dict:
+    """What would the simulator show if these actions were applied? Runs on a COPY; nothing is changed."""
+    before = ctx.sim.state(dt_id)
+    ctx.store.register_state(before)
+    after = ctx.sim.what_if(dt_id, actions)
+    t = "simulate_action"
+    figs, data_before, data_after = [], {}, {}
+    for metric, src, label, unit in _PRED:
+        b = before["top_oil_target_c"] if metric == "top_oil_c" else before[metric]
+        a = after["top_oil_target_c"] if metric == "top_oil_c" else after[metric]
+        fid = ctx.store.register_derived(dt_id, f"pred_{key}_{metric}", f"{label} after", unit, a, "simulate_action",
+                                         [f"{dt_id}:{src}"], "simulator re-run on a copy of the data with the action applied")
+        figs.append(_fig(ctx, t, fid))
+        data_before[metric], data_after[metric] = b, a
+    return _done(ctx, t, {"dt_id": dt_id, "actions": [{"kind": k, **p} for k, p in actions]}, {"before": data_before, "after": data_after}, figs)

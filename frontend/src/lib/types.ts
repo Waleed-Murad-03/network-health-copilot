@@ -28,4 +28,13 @@ export interface AgentStep {
   text?: string; source?: "llm" | "template" | "rules"; tools?: { name: string; args: Record<string, unknown> }[];
   figures?: AgentFigure[]; extra?: Record<string, any>;
 }
-export interface AgentRun { run_id: number; dt_id: string; status: "running" | "finished" | "failed"; trigger?: string; steps: AgentStep[]; step_names: string[] }
+export interface Predicted { label: string; unit: string; before: number; after: number; figure_id: string }
+export interface AgentAction {
+  id: number; dt_id: string; kind: string; status: "pending" | "approved" | "rejected" | "done" | "escalated" | "cancelled";
+  title: string; why: string[]; impact: string; reversible: string; field_work: boolean; round: number;
+  predicted: Record<string, Predicted>; confidence: { value: number; figure_id: string } | null; work_order: string | null; reject_reason: string | null;
+}
+export interface AgentRun {
+  run_id: number; dt_id: string; status: "running" | "awaiting_approval" | "finished" | "failed" | "cancelled";
+  trigger?: string; steps: AgentStep[]; actions: AgentAction[]; step_names: string[];
+}

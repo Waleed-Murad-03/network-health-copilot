@@ -2,6 +2,8 @@ import asyncio
 import json
 import pytest
 import config
+import db
+from langgraph.checkpoint.memory import MemorySaver
 from agent.graph import NetworkAgent
 from agent.validate import invented_numbers
 from lineage import LineageStore
@@ -40,8 +42,11 @@ def run_agent(sim, store, llm, dt):
     async def audit(actor, event, step=None, detail=None):
         audits.append((actor, event, step, detail)); return {}
 
-    graph = NetworkAgent(sim, store, llm, emit, audit).build()
-    out = asyncio.run(graph.ainvoke({"run_id": 1, "dt_id": dt, "steps": [], "facts": {}}))
+    with db.connect() as con:
+        inc = con.execute("INSERT INTO incidents (dt_id,kind,status,opened_at) VALUES (?,?,?,?)", (dt, "alarm", "Open", "now")).lastrowid
+    graph = NetworkAgent(sim, store, llm, emit, audit).build(MemorySaver())   # pauses at the approval step
+    out = asyncio.run(graph.ainvoke({"run_id": 1, "dt_id": dt, "steps": [], "facts": {}, "incident_id": inc, "round": 0},
+                                    {"configurable": {"thread_id": "t"}}))
     return out, events, audits
 
 
@@ -61,7 +66,7 @@ def test_scenario1_diagnosis_without_llm(env):
     sim.add_chargers("DT-08", "L2", 8)
     out, events, _ = run_agent(sim, store, FakeLLM(up=False), "DT-08")
     names = [s["step"] for s in out["steps"]]
-    assert names == ["Detect", "Analyse", "Diagnose"]
+    assert names == ["Detect", "Analyse", "Diagnose", "Recommend"]
     d = out["steps"][2]["extra"]
     assert d["cause_id"] == "ev_phase_bunching" and d["confidence"] == 93
     assert all(s["source"] in ("template", "rules") for s in out["steps"])
@@ -79,7 +84,7 @@ def test_every_figure_shown_has_lineage_through_tool_agent_screen(env):
             assert g is not None, f
             kinds = {n["kind"] for n in g["nodes"]}
             assert "value" in kinds and "agent" in kinds and "screen" in kinds
-            if step["step"] != "Diagnose" or f["key"] != "diagnosis_confidence":
+            if f["key"] != "diagnosis_confidence":
                 assert "tool" in kinds, f
             assert any(k in kinds for k in ("table", "function")), f
 

@@ -74,13 +74,19 @@ class Simulator:
         """Full calculated state of one transformer. settled=True skips the thermal lag."""
         with db.connect() as con:
             t, homes, chargers, w = self._inputs(con, dt_id)
+        return self._compute(dt_id, dict(t), homes, chargers, dict(w), settled)
+
+    def _compute(self, dt_id, t, homes, chargers, w, settled: bool = False, predict: bool = False) -> dict:
         hour, temp = w["hour_of_day"], w["outdoor_temp_c"]
         loads = m.phase_loads(homes, chargers, hour, temp)
         loading = m.loading_pct(loads, t["rating_kva"])
         steady = m.top_oil_steady_c(loading, temp)
-        if settled or dt_id not in self.oil:
-            self.oil[dt_id] = steady
-        oil = self.oil[dt_id]
+        if predict:
+            oil = steady                      # what-if: always the settled value, never touches the live lag
+        else:
+            if settled or dt_id not in self.oil:
+                self.oil[dt_id] = steady
+            oil = self.oil[dt_id]
         hot = m.hot_spot_c(oil, loading)
         pos_loads = {p: [] for p in m.PHASES}
         for h in homes:
@@ -101,6 +107,34 @@ class Simulator:
             "n_homes": len(homes), "n_chargers": len(chargers),
             "status": m.status(loading, oil, vmin),
         }
+
+    # ---------- what-if: apply actions to a COPY of the data and recompute (nothing is saved) ----------
+    def what_if(self, dt_id: str, actions: list[tuple[str, dict]]) -> dict:
+        with db.connect() as con:
+            t, homes, chargers, w = self._inputs(con, dt_id)
+        t, w = dict(t), dict(w)
+        for kind, params in actions:
+            if kind == "stagger_charging":
+                for c in chargers:
+                    c["staggered"] = 1
+            elif kind == "rephase_chargers":
+                counts = {p: sum(1 for c in chargers if c["phase"] == p) for p in m.PHASES}
+                busy = max(counts, key=counts.get)
+                targets = [p for p in m.PHASES if p != busy]
+                moved = [c for c in chargers if c["phase"] == busy][: int(params["n"])]
+                for i, c in enumerate(moved):
+                    c["phase"] = targets[i % 2]
+            elif kind == "tap_change":
+                t["base_tap_pct"] += float(params["delta_pct"])
+            elif kind == "cap_charger_power":
+                for c in chargers:
+                    c["kw"] = c["kw"] * float(params["factor"])
+        return self._compute(dt_id, t, homes, chargers, w, predict=True)
+
+    def cap_charger_power(self, dt_id: str, factor: float) -> None:
+        """Lower every charger's power limit at this transformer (within charging-policy limits)."""
+        with db.connect() as con:
+            con.execute("UPDATE chargers SET kw = kw * ? WHERE dt_id=?", (factor, dt_id))
 
     def counts(self, dt_id: str) -> dict:
         """Plain counts from the tables: chargers per phase, new homes, feeder length."""

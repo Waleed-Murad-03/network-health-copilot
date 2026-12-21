@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import type { AgentRun, AgentStep } from "../lib/types";
 import { Fig } from "./Fig";
+import ApprovalCard from "./ApprovalCard";
 
 const NAMES = ["Detect", "Analyse", "Diagnose", "Recommend", "Orchestrate", "Restore & learn"];
 const SOURCE: Record<string, string> = { llm: "AI wording · numbers verified", template: "Template wording", rules: "Rules + AI choice" };
@@ -40,14 +41,14 @@ function StepBody({ s }: { s: AgentStep }) {
 }
 
 export default function AgentTimeline({ run, selected, onRun }: { run: AgentRun | null; selected: string; onRun: () => void }) {
-  const running = run?.status === "running";
+  const running = run?.status === "running" || run?.status === "awaiting_approval";
   const byIdx = new Map((run?.steps ?? []).map((s) => [s.index, s]));
   return (
     <section className="glass p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base text-white">Network health agent{run ? ` · ${run.dt_id}` : ""}</h2>
-          <p className="text-xs text-mist/60">{run ? (running ? "Working…" : run.status === "failed" ? "Run failed, see the audit log" : "Last run finished") : "Starts by itself when a transformer goes into alarm."}</p>
+          <p className="text-xs text-mist/60">{run ? (running ? "Working…" : run.status === "awaiting_approval" ? "Waiting for your decision. Nothing changes until you approve." : run.status === "failed" ? "Run failed, see the audit log" : run.status === "cancelled" ? "Run cancelled" : "Last run finished") : "Starts by itself when a transformer goes into alarm."}</p>
         </div>
         <button onClick={onRun} disabled={running}
           className="rounded-lg border border-green/60 px-4 py-2 text-xs text-green transition hover:bg-green hover:text-deep active:scale-95 disabled:opacity-40">
@@ -65,9 +66,15 @@ export default function AgentTimeline({ run, selected, onRun }: { run: AgentRun 
                   <span className={`grid h-6 w-6 place-items-center rounded-full text-xs font-bold ${state === "done" ? "bg-green text-deep" : state === "running" ? "animate-pulse bg-green/30 text-green" : "bg-white/10 text-mist/60"}`}>{state === "done" ? "✓" : i + 1}</span>
                   <h3 className="text-sm text-white">{name}</h3>
                   {state === "running" && <span className="text-xs text-green">working…</span>}
-                  {state === "pending" && i >= 3 && <span className="text-[11px] text-mist/50">next build</span>}
+                  {state === "pending" && i >= 5 && <span className="text-[11px] text-mist/50">next build</span>}
                 </div>
                 {s?.status === "done" && <StepBody s={s} />}
+                {s?.status === "running" && s.text && <p className="mt-1 text-sm text-mist">{s.text}</p>}
+                {i === 4 && !!run?.actions?.length && (
+                  <div className="mt-3 space-y-2">
+                    {run.actions.map((a) => <ApprovalCard key={a.id} a={a} canDecide={run.status === "awaiting_approval"} />)}
+                  </div>
+                )}
               </motion.li>
             );
           })}

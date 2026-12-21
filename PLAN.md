@@ -23,7 +23,7 @@ Control panel (causes) -> Simulator (pure Python) -> SQLite -> FastAPI + WebSock
 - [x] 7. 3D map: markers, rising columns, pulsing rings, fly-to
 - [x] 8. 3D transformer card with heat glow
 - [x] 9. LangGraph agent: tools, Ollama client, number validator, Detect > Analyse > Diagnose
-- [ ] 10. Recommend > Orchestrate with approval interrupt; Approve/Reject + tests
+- [x] 10. Recommend > Orchestrate with approval interrupt; Approve/Reject + tests
 - [ ] 11. Restore & learn; before/after charts; KPIs
 - [ ] 12. Activepieces Docker + webhook + offline mailbox
 - [ ] 13. Scenario 2 (low voltage / tap) end to end

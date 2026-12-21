@@ -22,7 +22,8 @@ export function useLive() {
       ws.onmessage = (e) => {
         const m = JSON.parse(e.data);
         if (m.type === "hello") { setAudit(m.audit); setRun(m.agent ?? null); }
-        else if (m.type === "agent_run") setRun((r) => (r && r.run_id === m.run_id ? { ...r, status: m.status } : { ...m, steps: [] }));
+        else if (m.type === "agent_run") setRun((r) => (r && r.run_id === m.run_id ? { ...r, status: m.status } : { ...m, steps: [], actions: [] }));
+        else if (m.type === "agent_actions") setRun((r) => (r && r.run_id === m.run_id ? { ...r, actions: m.actions } : r));
         else if (m.type === "agent_step") setRun((r) => {
           if (!r || r.run_id !== m.run_id) return r;
           const step = m as AgentStep;

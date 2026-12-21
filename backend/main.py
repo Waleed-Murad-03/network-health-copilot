@@ -1,4 +1,5 @@
 """Network Health Copilot: FastAPI entry point."""
+import asyncio
 import contextlib
 from typing import Literal
 
@@ -12,6 +13,7 @@ from fastapi import HTTPException
 from lineage import store as lineage_store
 
 from runtime import runtime
+from agent.runner import DecisionError
 
 
 @contextlib.asynccontextmanager
@@ -108,6 +110,8 @@ async def set_cause(c: Cause):
 
 @app.post("/api/reset")
 async def reset():
+    if runtime.agent.abort():
+        await asyncio.sleep(0.05)
     runtime.sim.reset()
     await runtime.audit("human", "scenario_reset", detail="Simulator returned to the healthy baseline")
     await runtime.push_state(settled=True)
@@ -125,6 +129,26 @@ async def agent_run(r: RunRequest):
     import asyncio
     asyncio.create_task(runtime.agent.run(r.dt_id, "manual"))
     return {"ok": True}
+
+
+class Reject(BaseModel):
+    reason: str | None = None
+
+
+@app.post("/api/actions/{action_id}/approve")
+async def approve(action_id: int):
+    try:
+        return await runtime.agent.decide(action_id, "approve")
+    except DecisionError as e:
+        raise HTTPException(e.status, e.msg)
+
+
+@app.post("/api/actions/{action_id}/reject")
+async def reject(action_id: int, body: Reject | None = None):
+    try:
+        return await runtime.agent.decide(action_id, "reject", (body.reason if body else None) or None)
+    except DecisionError as e:
+        raise HTTPException(e.status, e.msg)
 
 
 @app.get("/api/agent/latest")
