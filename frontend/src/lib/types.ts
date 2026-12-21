@@ -1,0 +1,23 @@
+export type Status = "ok" | "warn" | "alarm";
+
+export interface Tx {
+  id: string; name: string; area: string; lat: number; lng: number;
+  rating_kva: number; tap_pct: number;
+  phase_kw: Record<"L1" | "L2" | "L3", number>;
+  loading_pct: number; imbalance_pct: number;
+  top_oil_c: number; top_oil_target_c: number; hot_spot_c: number; ageing_factor: number;
+  end_voltage_v: Record<"L1" | "L2" | "L3", number>; min_voltage_v: number;
+  outdoor_temp_c: number; hour: number; n_homes: number; n_chargers: number;
+  status: Status;
+  figures: Record<string, string>;
+}
+
+export interface AuditEntry {
+  id: number; ts: string; actor: string; step: string | null; event: string; detail: string | null;
+}
+
+export interface LineageNode { id: string; kind: string; label: string; detail: string }
+export interface Lineage {
+  figure_id: string; label: string; value: number; unit: string;
+  nodes: LineageNode[]; edges: [string, string][];
+}

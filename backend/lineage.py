@@ -77,7 +77,7 @@ class LineageStore:
         root = _walk(fn, nodes, edges, extra_detail or {}) if fn else f"table:{tables[0]}"
         # Always finish on the value node, so the arrows end at the number itself
         vid = f"value:{fid}"
-        nodes[vid] = {"id": vid, "kind": "value", "label": f"{label} of {dt_id}", "detail": f"{value} {unit}"}
+        nodes[vid] = {"id": vid, "kind": "value", "label": label, "detail": f"{dt_id}: {value} {unit}"}
         edges.add((root, vid))
         fig = {"figure_id": fid, "dt_id": dt_id, "metric": metric, "label": label, "unit": unit,
                "value": value, "nodes": nodes, "edges": edges,
