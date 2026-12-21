@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLive } from "./lib/useLive";
 import { LineageProvider } from "./components/Fig";
 import ControlPanel from "./components/ControlPanel";
 import TransformerTiles from "./components/TransformerTiles";
 import Detail from "./components/Detail";
 import AuditLog from "./components/AuditLog";
+import MapScene from "./components/MapScene";
 
 type Health = { backend: string; ollama: string; activepieces: string };
 
@@ -19,6 +20,8 @@ function Pill({ label, ok }: { label: string; ok: boolean }) {
 export default function App() {
   const { tx, audit, connected } = useLive();
   const [selected, setSelected] = useState("DT-08");
+  const [focus, setFocus] = useState(0);   // bump to make the map fly even when the same transformer is picked again
+  const select = (id: string) => { setSelected(id); setFocus((n) => n + 1); };
   const [health, setHealth] = useState<Health | null>(null);
 
   useEffect(() => {
@@ -28,7 +31,16 @@ export default function App() {
     return () => clearInterval(t);
   }, []);
 
-  const alarms = tx.filter((t) => t.status === "alarm").length;
+  const alarmIds = tx.filter((t) => t.status === "alarm").map((t) => t.id);
+  const alarms = alarmIds.length;
+
+  // Camera follows the action: when a transformer newly goes into alarm, select it (the map flies there).
+  const seen = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const fresh = alarmIds.filter((id) => !seen.current.has(id));
+    seen.current = new Set(alarmIds);
+    if (fresh.length) select(fresh[0]);
+  }, [alarmIds.join()]);
 
   return (
     <LineageProvider>
@@ -46,9 +58,10 @@ export default function App() {
         </header>
 
         <div className="grid flex-1 gap-4 lg:grid-cols-[340px_1fr]">
-          <ControlPanel tx={tx} selected={selected} onSelect={setSelected} />
+          <ControlPanel tx={tx} selected={selected} onSelect={select} />
           <div className="flex min-w-0 flex-col gap-4">
-            <TransformerTiles tx={tx} selected={selected} onSelect={setSelected} />
+            <MapScene tx={tx} selected={selected} focus={focus} onSelect={select} />
+            <TransformerTiles tx={tx} selected={selected} onSelect={select} />
             <div className="grid gap-4 xl:grid-cols-2">
               <Detail t={tx.find((t) => t.id === selected)} />
               <div className="h-[300px] xl:h-auto"><AuditLog audit={audit} /></div>
