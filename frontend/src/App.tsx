@@ -75,7 +75,7 @@ export default function App() {
   const ghostText = first ? `${first.label} ${first.before} → ${first.after} ${first.unit}` : undefined;
   const extras = { causeLabel: diag?.extra?.cause as string | undefined, confidence: conf?.value, ghostLoading: ghost, ghostText };
   useEffect(() => { if (run?.status === "awaiting_approval") setTab("agent"); }, [run?.status, run?.run_id]);
-  const runAgent = () => fetch("/api/agent/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dt_id: selected }) });
+  const runAgent = (id?: string) => fetch("/api/agent/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dt_id: id ?? selected }) });
 
   if (wide) {
     return (

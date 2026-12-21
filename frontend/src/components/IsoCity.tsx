@@ -137,7 +137,7 @@ function Blocks({ layout }: { layout: Layout }) {
 }
 
 /* ---------- one transformer tower ---------- */
-function Tower({ t, p, selected, hovered, onSelect, onHover }: { t: Tx; p: P2; selected: boolean; hovered: boolean; onSelect: () => void; onHover: (on: boolean) => void }) {
+function Tower({ t, p, selected, hovered, onSelect, onHover, onMenu }: { onMenu?: (x: number, y: number) => void; t: Tx; p: P2; selected: boolean; hovered: boolean; onSelect: () => void; onHover: (on: boolean) => void }) {
   const S = useScene();
   const body = useRef<THREE.Mesh>(null!), cap = useRef<THREE.Mesh>(null!), ring1 = useRef<THREE.Mesh>(null!), ring2 = useRef<THREE.Mesh>(null!);
   const mat = useRef<THREE.MeshStandardMaterial>(null!), capMat = useRef<THREE.MeshBasicMaterial>(null!);
@@ -162,7 +162,7 @@ function Tower({ t, p, selected, hovered, onSelect, onHover }: { t: Tx; p: P2; s
   return (
     <group position={[p[0], 0, p[1]]}>
       <mesh position-y={0.04}><cylinderGeometry args={[0.85, 0.95, 0.08, 6]} /><meshStandardMaterial color={S.pad} emissive={S.padEmissive} emissiveIntensity={0.7} /></mesh>
-      <mesh ref={body} onClick={(e) => { e.stopPropagation(); onSelect(); }} onPointerOver={(e) => { e.stopPropagation(); onHover(true); }} onPointerOut={() => onHover(false)}>
+      <mesh ref={body} onClick={(e) => { e.stopPropagation(); onSelect(); }} onContextMenu={(e) => { e.stopPropagation(); onMenu?.(e.nativeEvent.clientX, e.nativeEvent.clientY); }} onPointerOver={(e) => { e.stopPropagation(); onHover(true); }} onPointerOut={() => onHover(false)}>
         <cylinderGeometry args={[0.38, 0.46, 1, 20]} />
         <meshStandardMaterial ref={mat} emissiveIntensity={0.9} roughness={0.35} metalness={0.2} toneMapped={false} transparent opacity={0.96} />
       </mesh>
@@ -221,7 +221,7 @@ function Feeder({ t, pts }: { t: Tx; pts: P2[] }) {
 export interface Insets { l: number; r: number; t: number; b: number }
 const ZERO: Insets = { l: 0, r: 0, t: 0, b: 0 };
 
-function Rig({ layout, target, nonce, overview, insets, zoomCmd }: { layout: Layout; target: P2 | null; nonce: number; overview: number; insets: Insets; zoomCmd: { n: number; f: number } }) {
+function Rig({ onManual, layout, target, nonce, overview, insets, zoomCmd }: { onManual?: () => void; layout: Layout; target: P2 | null; nonce: number; overview: number; insets: Insets; zoomCmd: { n: number; f: number } }) {
   const controls = useRef<any>(null);
   const { camera, size } = useThree();
   const anim = useRef<{ t: THREE.Vector3; z: number } | null>(null);
@@ -264,10 +264,10 @@ function Rig({ layout, target, nonce, overview, insets, zoomCmd }: { layout: Lay
     camera.zoom += (a.z - camera.zoom) * k; camera.updateProjectionMatrix(); c.update();
     if (delta.length() < 0.005 && Math.abs(a.z - camera.zoom) < 0.05) anim.current = null;
   });
-  return <OrbitControls ref={controls} makeDefault enableRotate={false} screenSpacePanning minZoom={8} maxZoom={90} zoomSpeed={0.8} onStart={() => { anim.current = null; }} mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} />;
+  return <OrbitControls ref={controls} makeDefault enableRotate={false} screenSpacePanning minZoom={8} maxZoom={90} zoomSpeed={0.8} onStart={() => { anim.current = null; onManual?.(); }} mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} />;
 }
 
-export default function IsoCity({ tx, selected, focus, onSelect, spotlight, extras = {}, stage = false, insets = ZERO }: { tx: Tx[]; selected: string; focus: number; onSelect: (id: string) => void; spotlight?: Spotlight | null; extras?: SpotExtras; stage?: boolean; insets?: Insets }) {
+export default function IsoCity({ tx, selected, focus, onSelect, spotlight, extras = {}, stage = false, insets = ZERO, onMenu, onManual }: { onMenu?: (id: string, x: number, y: number) => void; onManual?: () => void; tx: Tx[]; selected: string; focus: number; onSelect: (id: string) => void; spotlight?: Spotlight | null; extras?: SpotExtras; stage?: boolean; insets?: Insets }) {
   const layout = useMemo(() => makeLayout(tx), [tx.length > 0]);          // positions never change, so build once
   const SC = useScene();
   const [hover, setHover] = useState<string | null>(null);
@@ -276,7 +276,7 @@ export default function IsoCity({ tx, selected, focus, onSelect, spotlight, extr
   const cur = tx.find((t) => t.id === selected);
   const target = layout.pos.get(selected) ?? null;
   return (
-    <div role="region" aria-label="Isometric map of the 12 transformers. Towers are tall when loaded. Use the transformer row below the map to select one with the keyboard." className={stage ? "absolute inset-0 overflow-hidden" : "glass relative h-full min-h-[200px] overflow-hidden !p-0"} style={{ background: `radial-gradient(900px 500px at 50% 35%, ${SC.bgFrom} 0%, ${SC.bgTo} 70%)` }}>
+    <div onContextMenu={(e) => e.preventDefault()} role="region" aria-label="Isometric map of the 12 transformers. Towers are tall when loaded. Use the transformer row below the map to select one with the keyboard." className={stage ? "absolute inset-0 overflow-hidden" : "glass relative h-full min-h-[200px] overflow-hidden !p-0"} style={{ background: `radial-gradient(900px 500px at 50% 35%, ${SC.bgFrom} 0%, ${SC.bgTo} 70%)` }}>
       <Canvas orthographic dpr={[1, 2]} camera={{ position: [40, 40, 40], zoom: 18, near: -400, far: 400 }} gl={{ antialias: true }} onPointerMissed={() => setHover(null)}
         style={{ cursor: hover ? "pointer" : "grab" }}>
         <ambientLight intensity={0.9} />
@@ -284,12 +284,12 @@ export default function IsoCity({ tx, selected, focus, onSelect, spotlight, extr
         <Ground layout={layout} /><Roads layout={layout} /><Blocks layout={layout} />
         {tx.map((t) => layout.feeder.get(t.id) && <Feeder key={t.id + "f"} t={t} pts={layout.feeder.get(t.id)!} />)}
         {tx.map((t) => layout.pos.get(t.id) && (
-          <Tower key={t.id} t={t} p={layout.pos.get(t.id)!} selected={t.id === selected} hovered={hover === t.id} onSelect={() => onSelect(t.id)} onHover={(on) => setHover(on ? t.id : null)} />
+          <Tower key={t.id} t={t} p={layout.pos.get(t.id)!} selected={t.id === selected} hovered={hover === t.id} onSelect={() => onSelect(t.id)} onMenu={(x, y) => onMenu?.(t.id, x, y)} onHover={(on) => setHover(on ? t.id : null)} />
         ))}
         {spotlight && layout.pos.get(spotlight.dt_id) && tx.find((x) => x.id === spotlight.dt_id) && (
           <SpotFX spot={spotlight} extras={extras} t={tx.find((x) => x.id === spotlight.dt_id)!} p={layout.pos.get(spotlight.dt_id)!} far={layout.feeder.get(spotlight.dt_id)!.at(-1)!} />
         )}
-        <Rig layout={layout} target={target} nonce={focus} overview={overview} insets={insets} zoomCmd={zoomCmd} />
+        <Rig onManual={onManual} layout={layout} target={target} nonce={focus} overview={overview} insets={insets} zoomCmd={zoomCmd} />
       </Canvas>
 
       {stage ? (
