@@ -3,6 +3,7 @@ import { useLive } from "./lib/useLive";
 import { LineageProvider } from "./components/Fig";
 import ControlPanel from "./components/ControlPanel";
 import KpiStrip from "./components/KpiStrip";
+import Mailbox from "./components/Mailbox";
 import TransformerTiles from "./components/TransformerTiles";
 import Detail from "./components/Detail";
 import AuditLog from "./components/AuditLog";
@@ -81,7 +82,7 @@ export default function App() {
               <Detail t={tx.find((t) => t.id === selected)} />
             </div>
             <AgentTimeline run={run} selected={selected} onRun={() => fetch("/api/agent/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dt_id: selected }) })} />
-            <div className="h-[280px]"><AuditLog audit={audit} /></div>
+            <div className="grid h-[300px] gap-4 xl:grid-cols-2"><Mailbox /><AuditLog audit={audit} /></div>
           </div>
         </div>
       </div>

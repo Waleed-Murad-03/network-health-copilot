@@ -305,3 +305,64 @@ def test_kpis_count_real_records_and_have_lineage(env):
         g = lineage_store.get(k["Restored"]["figure_id"])
         assert any(n["kind"] == "table" and n["label"] == "incidents" for n in g["nodes"])
     asyncio.run(go())
+
+
+# ---------------- Activepieces / mailbox ----------------
+import json as _json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from integrations import activepieces as AP
+
+
+def _run_and_approve_rephase(sim, runner):
+    async def go():
+        dt = scenario(sim, 1)
+        task = asyncio.create_task(runner.run(dt)); await awaiting(runner)
+        await runner.decide(by_kind(runner, "stagger_charging")[0]["id"], "reject")
+        await runner.decide(by_kind(runner, "rephase_chargers")[0]["id"], "approve")
+        await task
+    asyncio.run(go())
+
+
+def test_offline_goes_to_mailbox(env, monkeypatch):
+    sim, rt, runner = env
+    monkeypatch.setattr(config, "ACTIVEPIECES_WEBHOOK_URL", "http://localhost:1/never")      # nothing listens here
+    _run_and_approve_rephase(sim, runner)
+    msgs = AP.list_messages()
+    assert len(msgs) == 1 and msgs[0]["delivered_via"] == "mailbox" and msgs[0]["work_order_id"].startswith("WO-")
+    assert "move 4 chargers" in msgs[0]["subject"] and "DT-08" in msgs[0]["body"]
+    assert any(e[1] == "notification_mailbox" for e in rt.audits)
+    assert any(m["type"] == "mailbox" for m in rt.sent)
+
+
+def test_nothing_sent_for_rejected_or_non_field_work(env, monkeypatch):
+    sim, rt, runner = env
+    async def go():
+        dt = scenario(sim, 1)
+        task = asyncio.create_task(runner.run(dt)); await awaiting(runner)
+        await runner.decide(by_kind(runner, "stagger_charging")[0]["id"], "approve")      # software only: no crew needed
+        await runner.decide(by_kind(runner, "rephase_chargers")[0]["id"], "reject")
+        await wait_for(lambda: runner.latest["status"] != "running")
+        runner.abort(); await task
+    asyncio.run(go())
+    assert AP.list_messages() == []
+
+
+def test_webhook_receives_work_order_when_activepieces_is_up(env, monkeypatch):
+    got = []
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            got.append(_json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
+        def log_message(self, *a): pass
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    sim, rt, runner = env
+    monkeypatch.setattr(config, "ACTIVEPIECES_WEBHOOK_URL", f"http://127.0.0.1:{srv.server_port}/api/v1/webhooks/abc")
+    try:
+        _run_and_approve_rephase(sim, runner)
+    finally:
+        srv.shutdown()
+    assert len(got) == 1 and got[0]["work_order_id"].startswith("WO-") and got[0]["dt_id"] == "DT-08"
+    assert AP.list_messages()[0]["delivered_via"] == "activepieces"
+    assert any(e[0] == "activepieces" and e[1] == "notification_sent" for e in rt.audits)

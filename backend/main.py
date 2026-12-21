@@ -154,6 +154,12 @@ async def reject(action_id: int, body: Reject | None = None):
         raise HTTPException(e.status, e.msg)
 
 
+@app.get("/api/mailbox")
+async def mailbox():
+    from integrations import activepieces as AP
+    return AP.list_messages()
+
+
 @app.get("/api/history/{dt_id}")
 async def history(dt_id: str):
     return runtime.history_for(dt_id)

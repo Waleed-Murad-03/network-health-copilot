@@ -120,7 +120,7 @@ def view(row) -> dict:
     meta = json.loads(row["params"] or "{}")
     return {"id": row["id"], "incident_id": row["incident_id"], "dt_id": row["dt_id"], "kind": row["kind"], "status": row["status"],
             "title": meta.get("title"), "args": meta.get("args", {}), "field_work": meta.get("field_work", False), "round": meta.get("round", 0),
-            "predicted": meta.get("predicted", {}), "confidence": meta.get("confidence_fig"), "work_order": meta.get("work_order"), "handled": meta.get("handled", False),
+            "predicted": meta.get("predicted", {}), "confidence": meta.get("confidence_fig"), "work_order": meta.get("work_order"), "notified_via": meta.get("notified_via"), "handled": meta.get("handled", False),
             "why": json.loads(row["why"] or "[]"), "impact": row["impact"], "reversible": row["reversible"],
             "reject_reason": row["reject_reason"], "decided_at": row["decided_at"]}
 

@@ -86,10 +86,12 @@ class NetworkAgent:
     def __init__(self, sim: Simulator, store: LineageStore, llm: OllamaClient,
                  emit: Callable[[dict], Awaitable[None]], audit: Callable[..., Awaitable[dict]],
                  on_actions: Callable[[], Awaitable[None]] | None = None,
-                 mark: Callable[[str, str], None] | None = None):
+                 mark: Callable[[str, str], None] | None = None,
+                 notify: Callable[[dict, str], Awaitable[str]] | None = None):
         self.sim, self.store, self.llm, self.emit, self.audit = sim, store, llm, emit, audit
         self.on_actions = on_actions or (lambda: asyncio.sleep(0))
         self.mark = mark or (lambda dt, label: None)
+        self.notify = notify
 
     # ---------- LLM with guard rail ----------
     async def narrate(self, step: str, task: str, facts: dict, template: str) -> tuple[str, str]:
@@ -321,6 +323,9 @@ class NetworkAgent:
                 if wo:
                     wos.append(wo)
                 await self.audit("simulator", "action_applied", "Orchestrate", f"#{a['id']} {a['title']}" + (f" -> work order {wo}" if wo else ""))
+                if wo and self.notify:
+                    via = await self.notify(a, wo)
+                    P.set_status(a["id"], "done", extra_meta={"work_order": wo, "notified_via": via})
             elif a["status"] == "rejected" and not a.get("handled"):
                 rejected.append(a)
                 P.set_status(a["id"], "rejected", extra_meta={"handled": True})
@@ -358,7 +363,7 @@ class NetworkAgent:
         if applied:
             parts.append("Applied: " + "; ".join(a["title"] for a in applied) + ".")
         if wos:
-            parts.append("Work order" + ("s " if len(wos) > 1 else " ") + ", ".join(wos) + " created for the field crew.")
+            parts.append("Work order" + ("s " if len(wos) > 1 else " ") + ", ".join(wos) + " sent to the field crew.")
         if rejected:
             parts.append("Rejected: " + reasons + ". Rejected actions changed nothing.")
         if escalated:

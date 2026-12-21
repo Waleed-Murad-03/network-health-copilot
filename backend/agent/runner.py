@@ -9,6 +9,7 @@ import db
 from agent import planner as P
 from agent.graph import NetworkAgent, STEPS
 from agent.llm import OllamaClient
+from integrations import activepieces as AP
 from lineage import store as lineage_store
 
 
@@ -64,7 +65,7 @@ class AgentRunner:
             self.latest["incident_id"] = inc
             await self.rt.audit("agent", "run_started", detail=f"{dt_id} ({trigger}), incident {inc}")
             await self._set_status("running")
-            graph = NetworkAgent(self.rt.sim, lineage_store, self.llm, self._emit, self.rt.audit, self._push_actions, getattr(self.rt, "mark", None)).build(MemorySaver())
+            graph = NetworkAgent(self.rt.sim, lineage_store, self.llm, self._emit, self.rt.audit, self._push_actions, getattr(self.rt, "mark", None), self._notify).build(MemorySaver())
             cfg = {"configurable": {"thread_id": str(rid)}}
             await graph.ainvoke({"run_id": rid, "dt_id": dt_id, "steps": [], "facts": {}, "incident_id": inc, "round": 0}, cfg)
             while (await graph.aget_state(cfg)).next:          # graph is paused waiting for the human
@@ -89,6 +90,19 @@ class AgentRunner:
             self.running = False
             self.task = None
         return True
+
+    async def _notify(self, action: dict, work_order: str) -> str:
+        """Send the crew the work order: Activepieces if it is up, otherwise the on-screen mailbox."""
+        msg = AP.build_message(action, work_order)
+        via = await AP.send(msg)
+        row = AP.store(msg, via)
+        if via == "activepieces":
+            await self.rt.audit("activepieces", "notification_sent", "Orchestrate", f"{work_order} posted to the Activepieces webhook")
+        else:
+            reason = "not configured" if not AP.configured() else "not reachable"
+            await self.rt.audit("system", "notification_mailbox", "Orchestrate", f"{work_order}: Activepieces {reason}, message shown in the on-screen mailbox")
+        await self.rt.broadcast({"type": "mailbox", "message": row})
+        return via
 
     def abort(self) -> bool:
         if self.task and not self.task.done():
