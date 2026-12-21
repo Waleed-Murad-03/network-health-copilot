@@ -223,7 +223,7 @@ class NetworkAgent:
             if f0["loading_pct"] > m.LOADING_LIMIT_PCT or f0["top_oil_c"] > m.TOP_OIL_ALARM_C or f0["min_voltage_v"] >= m.VOLTAGE_FLOOR_V:
                 parts.append(f"Phase imbalance is {f['imbalance_pct']}%: {f['busiest_phase']} carries {f['busiest_phase_share_pct']}% of the load "
                              f"and holds {f['busiest_phase_charger_share_pct']}% of the EV chargers. Hot-spot is {f['hot_spot_c']} °C, insulation ageing is "
-                             f"{f['ageing_factor']} times normal, and there is still {f["headroom_before_alarm_c"]} °C of headroom before the {f["alarm_c"]:g} °C alarm.")
+                             f"{f['ageing_factor']} times normal, and " + (f"there is still {f['headroom_before_alarm_c']} °C of headroom before the {f['alarm_c']:g} °C alarm." if f["headroom_before_alarm_c"] >= 0 else f"top-oil is heading {-f['headroom_before_alarm_c']:.1f} °C above the {f['alarm_c']:g} °C alarm."))
             if f0["min_voltage_v"] < m.VOLTAGE_FLOOR_V:
                 parts.append(f"The lowest end-of-feeder voltage is {f['min_voltage_v']} V, {f['shortfall_v']} V under the {f['floor_v']:g} V floor. "
                              f"Loading is only {f['loading_pct']}%, the tap is at {f['tap_pct']}% and {f['new_homes']} new houses sit on a {f['feeder_km']} km feeder.")

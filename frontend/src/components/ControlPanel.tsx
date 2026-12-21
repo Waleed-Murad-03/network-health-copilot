@@ -26,7 +26,7 @@ export default function ControlPanel({ tx, selected, onSelect }: { tx: Tx[]; sel
   };
 
   return (
-    <section className="glass flex flex-col gap-4 p-5">
+    <section className="glass flex h-full flex-col gap-3 overflow-y-auto p-4">
       <div>
         <h2 className="text-base text-white">Causes</h2>
         <p className="text-xs text-mist/60">Change what happens on the network. The simulator recalculates everything.</p>

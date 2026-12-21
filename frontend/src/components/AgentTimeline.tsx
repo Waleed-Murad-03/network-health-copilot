@@ -45,7 +45,7 @@ export default function AgentTimeline({ run, selected, onRun }: { run: AgentRun 
   const running = run?.status === "running" || run?.status === "awaiting_approval";
   const byIdx = new Map((run?.steps ?? []).map((s) => [s.index, s]));
   return (
-    <section className="glass p-5">
+    <section className="glass h-full overflow-y-auto p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base text-white">Network health agent{run ? ` · ${run.dt_id}` : ""}</h2>

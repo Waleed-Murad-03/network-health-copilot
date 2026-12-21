@@ -2,9 +2,11 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useLive } from "./lib/useLive";
 import { LineageProvider } from "./components/Fig";
 import ControlPanel from "./components/ControlPanel";
-import KpiStrip from "./components/KpiStrip";
 import Mailbox from "./components/Mailbox";
-import TransformerTiles from "./components/TransformerTiles";
+import TopBar from "./components/cockpit/TopBar";
+import BottomStrip from "./components/cockpit/BottomStrip";
+import Drawer from "./components/cockpit/Drawer";
+import ChartsPanel from "./components/cockpit/ChartsPanel";
 import Detail from "./components/Detail";
 import AuditLog from "./components/AuditLog";
 import AgentTimeline from "./components/AgentTimeline";
@@ -15,20 +17,21 @@ const TransformerCard3D = lazy(() => import("./components/TransformerCard3D")); 
 
 type Health = { backend: string; ollama: string; activepieces: string };
 
-function Pill({ label, ok }: { label: string; ok: boolean }) {
-  return (
-    <span className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-1 text-xs">
-      <span className={`h-2 w-2 rounded-full ${ok ? "bg-green" : "bg-warn"}`} />{label}
-    </span>
-  );
-}
-
 export default function App() {
   const { tx, audit, connected, run } = useLive();
   const [selected, setSelected] = useState("DT-08");
   const [focus, setFocus] = useState(0);   // bump to make the map fly even when the same transformer is picked again
   const select = (id: string) => { setSelected(id); setFocus((n) => n + 1); };
   const [health, setHealth] = useState<Health | null>(null);
+  const [drawer, setDrawer] = useState<null | "details" | "charts" | "audit" | "mailbox">(null);
+  const [mailCount, setMailCount] = useState(0);
+
+  useEffect(() => {
+    const load = () => fetch("/api/mailbox").then((r) => r.json()).then((d) => setMailCount(d.length)).catch(() => {});
+    load();
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     const load = () => fetch("/api/health").then((r) => r.json()).then(setHealth).catch(() => setHealth(null));
@@ -48,52 +51,49 @@ export default function App() {
     if (fresh.length) select(fresh[0]);
   }, [alarmIds.join()]);
 
+  const cur = tx.find((t) => t.id === selected);
+  const runAgent = () => fetch("/api/agent/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dt_id: selected }) });
+
   return (
     <LineageProvider>
-      <div className="mx-auto flex min-h-full max-w-[1500px] flex-col gap-4 p-4 md:p-6">
+      <div className="mx-auto flex min-h-full max-w-[1800px] flex-col gap-3 p-3 lg:h-dvh lg:overflow-hidden">
         {!connected && (
-          <div role="alert" className="rounded-xl border border-warn/50 bg-warn/10 px-4 py-2 text-sm text-warn">
+          <div role="alert" className="rounded-xl border border-warn/50 bg-warn/10 px-4 py-1.5 text-sm text-warn">
             Lost the connection to the simulator. Showing the last values; reconnecting automatically…
           </div>
         )}
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-            {/* Logo on a white badge = the brand book's "full colour with background" variant; never recoloured, stretched or shadowed */}
-            <span className="grid place-items-center rounded-xl bg-white px-4 py-2.5">
-              <img src="/esyasoft-logo.png" alt="Esyasoft" width={151} height={31} className="block h-[31px] w-[151px] max-w-none" />
-            </span>
-            <div className="sm:border-l sm:border-white/15 sm:pl-4">
-              <h1 className="text-2xl text-white md:text-3xl">Network Health Copilot</h1>
-              <p className="text-sm text-mist/70">Distribution network, Pune · synthetic data · {alarms ? <b className="text-alert">{alarms} in alarm</b> : "all transformers healthy"}</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Pill label="Simulator" ok={connected} />
-            <Pill label="Ollama" ok={health?.ollama === "up"} />
-            <Pill label="Activepieces" ok={health?.activepieces === "up"} />
-          </div>
-        </header>
+        <TopBar alarms={alarms} connected={connected} ollama={health?.ollama === "up"} activepieces={health?.activepieces === "up"}
+          selected={selected} mailCount={mailCount} onOpen={setDrawer} />
 
-        <KpiStrip />
-
-        <div className="grid flex-1 gap-4 lg:grid-cols-[340px_1fr]">
-          <ControlPanel tx={tx} selected={selected} onSelect={select} />
-          <div className="flex min-w-0 flex-col gap-4">
-            <ErrorBoundary name="The 3D map" className="h-[320px] sm:h-[460px]"><Suspense fallback={<div className="glass h-[320px] sm:h-[460px]" aria-busy="true" />}><MapScene tx={tx} selected={selected} focus={focus} onSelect={select} /></Suspense></ErrorBoundary>
-            <TransformerTiles tx={tx} selected={selected} onSelect={select} />
-            <div className="grid gap-4 xl:grid-cols-2">
-              <ErrorBoundary name="The 3D transformer" className="h-[380px]">
-                <Suspense fallback={<div className="glass h-[380px]" aria-busy="true" />}>
-                  <TransformerCard3D t={tx.find((t) => t.id === selected)} />
+        <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[240px_minmax(0,1fr)_340px] xl:grid-cols-[280px_minmax(0,1fr)_420px]">
+          <div className="min-h-0 lg:order-1"><ControlPanel tx={tx} selected={selected} onSelect={select} /></div>
+          <div className="flex min-h-0 min-w-0 flex-col gap-3 lg:order-2">
+            <div className="min-h-[300px] flex-1">
+              <ErrorBoundary name="The 3D map" className="h-full">
+                <Suspense fallback={<div className="glass h-full" aria-busy="true" />}>
+                  <MapScene tx={tx} selected={selected} focus={focus} onSelect={select} />
                 </Suspense>
               </ErrorBoundary>
-              <Detail t={tx.find((t) => t.id === selected)} />
             </div>
-            <AgentTimeline run={run} selected={selected} onRun={() => fetch("/api/agent/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dt_id: selected }) })} />
-            <div className="grid h-[300px] gap-4 xl:grid-cols-2"><Mailbox /><AuditLog audit={audit} /></div>
+            <BottomStrip tx={tx} selected={selected} onSelect={select} />
           </div>
+          <div className="min-h-[420px] lg:order-3 lg:min-h-0"><AgentTimeline run={run} selected={selected} onRun={runAgent} /></div>
         </div>
       </div>
+
+      <Drawer open={drawer !== null} tab={drawer ?? "details"} onTab={(t) => setDrawer(t as typeof drawer)} onClose={() => setDrawer(null)}
+        tabs={[
+          { id: "details", label: `Details · ${selected}`, content: (
+            <div className="space-y-3 p-3">
+              <ErrorBoundary name="The 3D transformer" className="h-[320px]">
+                <Suspense fallback={<div className="glass h-[320px]" aria-busy="true" />}><TransformerCard3D t={cur} /></Suspense>
+              </ErrorBoundary>
+              <Detail t={cur} />
+            </div>) },
+          { id: "charts", label: "Charts", content: <ChartsPanel dt={selected} /> },
+          { id: "audit", label: "Audit log", content: <div className="h-full p-3"><AuditLog audit={audit} /></div> },
+          { id: "mailbox", label: "Crew mailbox", badge: mailCount, content: <div className="h-full p-3"><Mailbox /></div> },
+        ]} />
     </LineageProvider>
   );
 }

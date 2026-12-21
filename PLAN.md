@@ -52,7 +52,7 @@ Design in short:
 
 Checklist (each step ends with tests where relevant, a browser check, a tick here, a commit and a push):
 - [x] 16. Backend live narration: `agent_beat` events, step headlines, spotlight metadata, replay on refresh, tests
-- [ ] 17. One-screen cockpit shell: compact top bar and KPI chips, Causes rail, drawers for Details/Charts/Audit/Mailbox, bottom transformer strip, no page scroll at 1366x768, 1536x864 and 1920x1080
+- [x] 17. One-screen cockpit shell: compact top bar and KPI chips, Causes rail, drawers for Details/Charts/Audit/Mailbox, bottom transformer strip, no page scroll at 1366x768, 1536x864 and 1920x1080
 - [ ] 18. Isometric city scene: ground, roads, towers, rings, feeders, flow dots, hover, click, camera ease; remove MapLibre and deck.gl
 - [ ] 19. Live panel: step rail, headline + actor badge, ticking checklist, collapsed finished steps, inline approval cards, "Right now" line
 - [ ] 20. Map spotlight for each step (Detect to Restore) plus cause and confidence labels

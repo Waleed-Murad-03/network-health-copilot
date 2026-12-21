@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import type { AgentStep } from "../lib/types";
 import { Fig } from "./Fig";
 
-interface Pt { t: number; loading_pct: number; top_oil_c: number; min_voltage_v: number }
-interface Hist { points: Pt[]; markers: { t: number; label: string }[] }
+export interface Pt { t: number; loading_pct: number; top_oil_c: number; min_voltage_v: number }
+export interface Hist { points: Pt[]; markers: { t: number; label: string }[] }
 
-function MiniChart({ h, k, label, unit, limit, limitLabel }: { h: Hist; k: keyof Pt; label: string; unit: string; limit: number; limitLabel: string }) {
+export function MiniChart({ h, k, label, unit, limit, limitLabel }: { h: Hist; k: keyof Pt; label: string; unit: string; limit: number; limitLabel: string }) {
   const W = 320, H = 130, L = 34, R = 8, T = 10, B = 20;
   const pts = h.points.slice(-150);
   if (pts.length < 2) return <div className="grid h-[130px] place-items-center text-xs text-mist/50">Collecting readings…</div>;
