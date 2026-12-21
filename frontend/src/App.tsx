@@ -5,6 +5,7 @@ import ControlPanel from "./components/ControlPanel";
 import TransformerTiles from "./components/TransformerTiles";
 import Detail from "./components/Detail";
 import AuditLog from "./components/AuditLog";
+import AgentTimeline from "./components/AgentTimeline";
 import MapScene from "./components/MapScene";
 
 const TransformerCard3D = lazy(() => import("./components/TransformerCard3D"));   // three.js loads on demand
@@ -20,7 +21,7 @@ function Pill({ label, ok }: { label: string; ok: boolean }) {
 }
 
 export default function App() {
-  const { tx, audit, connected } = useLive();
+  const { tx, audit, connected, run } = useLive();
   const [selected, setSelected] = useState("DT-08");
   const [focus, setFocus] = useState(0);   // bump to make the map fly even when the same transformer is picked again
   const select = (id: string) => { setSelected(id); setFocus((n) => n + 1); };
@@ -70,6 +71,7 @@ export default function App() {
               </Suspense>
               <Detail t={tx.find((t) => t.id === selected)} />
             </div>
+            <AgentTimeline run={run} selected={selected} onRun={() => fetch("/api/agent/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dt_id: selected }) })} />
             <div className="h-[280px]"><AuditLog audit={audit} /></div>
           </div>
         </div>

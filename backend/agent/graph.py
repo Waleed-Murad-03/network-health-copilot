@@ -1,0 +1,238 @@
+"""The Network Health agent as a LangGraph graph: Detect -> Analyse -> Diagnose (more steps in later builds).
+
+Division of labour (the key rule of this project):
+  * numbers  : tools read them from the simulator (see tools.py)
+  * judgement: rules rank the candidate causes; the LLM explains and picks among them
+  * wording  : the LLM writes the sentences, then agent/validate.py checks every number in them
+"""
+import asyncio
+import hashlib
+import json
+import operator
+import time
+from typing import Annotated, Awaitable, Callable, TypedDict
+
+from langgraph.graph import END, StateGraph
+
+import config
+from agent import tools as T
+from agent.llm import OllamaClient
+from agent.validate import invented_numbers
+from lineage import LineageStore
+from sim import model as m
+from sim.engine import Simulator
+
+STEPS = ["Detect", "Analyse", "Diagnose", "Recommend", "Orchestrate", "Restore & learn"]
+
+SYSTEM = ("You are the Network Health agent for a power distribution utility, talking to a control-room engineer. "
+          "Read field names literally: headroom_before_alarm_c is the room LEFT before the alarm, not an excess; a limit is breached only when the value is above it. "
+          "Use ONLY numbers that appear in the JSON facts. Never calculate or invent a number. "
+          "Plain language, no markdown, no bullet points, no step numbers.")
+
+CAUSES = {
+    "ev_phase_bunching": "Evening EV charging bunched on one phase",
+    "tap_not_adjusted": "Transformer tap never adjusted after the load grew",
+    "high_ambient_heat": "High outdoor temperature",
+    "general_overload": "Overall load growth beyond the transformer rating",
+}
+
+
+# Sentence-case versions for use mid-sentence (keeps "EV" capitalised)
+CAUSE_LC = {k: (v if v.startswith("EV") else v[0].lower() + v[1:]) for k, v in CAUSES.items()}
+
+
+class S(TypedDict):
+    run_id: int
+    dt_id: str
+    steps: Annotated[list, operator.add]
+    facts: dict
+
+
+def _flat(results: list[dict]) -> dict:
+    out: dict = {}
+    for r in results:
+        out.update(r["data"])
+    return out
+
+
+def rank_causes(f: dict) -> list[dict]:
+    """Deterministic rules. Each returns a score 0..1 from the evidence; the LLM only chooses among these."""
+    cands = []
+    evening = 18 <= f.get("hour", 0) <= 22
+    thermal = f.get("loading_pct", 0) > m.LOADING_LIMIT_PCT or f.get("top_oil_c", 0) > m.TOP_OIL_ALARM_C
+    volt = f.get("min_voltage_v", 999) < m.VOLTAGE_FLOOR_V
+    imb = f.get("imbalance_pct", 0)
+    s = 0.35 * (imb >= 25) + 0.30 * (f.get("busiest_phase_charger_share_pct", 0) >= 50) + 0.15 * evening + 0.13 * thermal
+    if s > 0.3:
+        cands.append({"id": "ev_phase_bunching", "score": round(s, 2)})
+    s = 0.40 * volt + 0.20 * (f.get("tap_pct", 0) <= 0) + 0.25 * (f.get("new_homes", 0) >= 5) + 0.05 * (f.get("loading_pct", 0) < 85)
+    if s > 0.3:
+        cands.append({"id": "tap_not_adjusted", "score": round(s, 2)})
+    s = 0.50 * (f.get("outdoor_temp_c", 0) >= 36) + 0.30 * thermal + 0.15 * (imb < 25)
+    if s > 0.3:
+        cands.append({"id": "high_ambient_heat", "score": round(s, 2)})
+    s = 0.60 * (f.get("loading_pct", 0) > m.LOADING_LIMIT_PCT and imb < 25 and f.get("outdoor_temp_c", 0) < 36)
+    if s > 0.3:
+        cands.append({"id": "general_overload", "score": round(s, 2)})
+    return sorted(cands, key=lambda c: -c["score"])
+
+
+class NetworkAgent:
+    def __init__(self, sim: Simulator, store: LineageStore, llm: OllamaClient,
+                 emit: Callable[[dict], Awaitable[None]], audit: Callable[..., Awaitable[dict]]):
+        self.sim, self.store, self.llm, self.emit, self.audit = sim, store, llm, emit, audit
+
+    # ---------- LLM with guard rail ----------
+    async def narrate(self, step: str, task: str, facts: dict, template: str) -> tuple[str, str]:
+        """Return (text, source). source = 'llm' if the model's wording passed the number check, else 'template'."""
+        if not await self.llm.available():
+            await self.audit("llm", "llm_skipped", step, "Ollama not reachable; using template wording")
+            return template, "template"
+        prompt = f"Facts (JSON):\n{json.dumps(facts, default=str)}\n\nTask: {task}"
+        digest = hashlib.sha1(prompt.encode()).hexdigest()[:8]
+        for attempt in (1, 2):
+            t0 = time.monotonic()
+            try:
+                text = await self.llm.chat(SYSTEM, prompt)
+            except Exception as e:
+                await self.audit("llm", "llm_error", step, f"{self.llm.model}: {e!r}; using template")
+                return template, "template"
+            ms = int((time.monotonic() - t0) * 1000)
+            bad = invented_numbers(text, facts)
+            if text and not bad:
+                await self.audit("llm", "llm_call", step, f"{self.llm.model}, prompt {digest}, {ms} ms, numbers verified")
+                return text, "llm"
+            await self.audit("llm", "llm_rejected", step, f"{self.llm.model}, prompt {digest}, {ms} ms, numbers not in tool results: {bad or 'empty reply'}")
+            prompt += f"\n\nYour last answer used numbers that are not in the facts ({', '.join(bad)}). Rewrite using only numbers from the facts."
+        return template, "template"
+
+    # ---------- shared step plumbing ----------
+    async def run_step(self, state: S, idx: int, work) -> dict:
+        name = STEPS[idx]
+        await self.emit({"type": "agent_step", "run_id": state["run_id"], "dt_id": state["dt_id"], "index": idx, "step": name, "status": "running"})
+        await self.audit("agent", "step_started", name, f"{state['dt_id']}")
+        ctx = T.Ctx(self.sim, self.store, name)
+        out = await work(ctx, state)    # {results, facts, task, template, extra, figures?}
+        for c in ctx.calls:
+            await self.audit("agent", "tool_call", name, f"{c['name']}({json.dumps(c['args'])})")
+        if out.get("task"):
+            text, source = await self.narrate(name, out["task"], out["narrate_facts"], out["template"])
+        else:
+            text, source = out["template"], out.get("source_override", "rules")
+        figs, seen = [], set()
+        for r in out["results"]:
+            for f in r["figures"]:
+                if f["figure_id"] not in seen:
+                    seen.add(f["figure_id"]); figs.append(f)
+        for f in out.get("extra_figures", []):
+            if f["figure_id"] not in seen:
+                seen.add(f["figure_id"]); figs.append(f)
+        rec = {"run_id": state["run_id"], "dt_id": state["dt_id"], "index": idx, "step": name, "status": "done", "text": text,
+               "source": source, "tools": ctx.calls, "figures": figs, "extra": out.get("extra", {})}
+        await self.audit("agent", "step_done", name, text)
+        await self.emit({"type": "agent_step", **rec})
+        await asyncio.sleep(config.AGENT_STEP_PAUSE)
+        return {"steps": [rec], "facts": {**state["facts"], **out["facts"]}}
+
+    # ---------- the three steps ----------
+    async def detect(self, state: S) -> dict:
+        dt = state["dt_id"]
+
+        async def work(ctx, st):
+            r = [T.get_transformer_state(ctx, dt), T.get_weather(ctx, dt)]
+            f = _flat(r)
+            br = []
+            if f["loading_pct"] > m.LOADING_LIMIT_PCT:
+                br.append(("loading", f"loading is {f['loading_pct']}% against the {m.LOADING_LIMIT_PCT:g}% limit"))
+            if f["top_oil_c"] > m.TOP_OIL_ALARM_C:
+                br.append(("top_oil", f"top-oil temperature is {f['top_oil_c']} °C against the {m.TOP_OIL_ALARM_C:g} °C alarm"))
+            if f["min_voltage_v"] < m.VOLTAGE_FLOOR_V:
+                br.append(("voltage", f"the lowest end-of-feeder voltage is {f['min_voltage_v']} V against the {m.VOLTAGE_FLOOR_V:g} V floor"))
+            body = "; ".join(b[1] for b in br) if br else "all readings are inside their limits"
+            tpl = f"{f['name']} ({dt}) needs attention: {body}. Outdoor temperature is {f['outdoor_temp_c']} °C."
+            return {"results": r, "facts": f, "narrate_facts": {**f, "breaches": [b[1] for b in br]},
+                    "task": "Write two plain sentences: which transformer has a problem, which limits are breached and by how much.",
+                    "template": tpl, "extra": {"breaches": [b[0] for b in br]}}
+        return await self.run_step(state, 0, work)
+
+    async def analyse(self, state: S) -> dict:
+        dt = state["dt_id"]
+
+        async def work(ctx, st):
+            f0 = st["facts"]
+            r = [T.get_phase_breakdown(ctx, dt), T.get_thermal_state(ctx, dt), T.get_voltage_profile(ctx, dt)]
+            f = {**f0, **_flat(r)}
+            parts = []
+            if f0["loading_pct"] > m.LOADING_LIMIT_PCT or f0["top_oil_c"] > m.TOP_OIL_ALARM_C or f0["min_voltage_v"] >= m.VOLTAGE_FLOOR_V:
+                parts.append(f"Phase imbalance is {f['imbalance_pct']}%: {f['busiest_phase']} carries {f['busiest_phase_share_pct']}% of the load "
+                             f"and holds {f['busiest_phase_charger_share_pct']}% of the EV chargers. Hot-spot is {f['hot_spot_c']} °C, insulation ageing is "
+                             f"{f['ageing_factor']} times normal, and there is still {f["headroom_before_alarm_c"]} °C of headroom before the {f["alarm_c"]:g} °C alarm.")
+            if f0["min_voltage_v"] < m.VOLTAGE_FLOOR_V:
+                parts.append(f"The lowest end-of-feeder voltage is {f['min_voltage_v']} V, {f['shortfall_v']} V under the {f['floor_v']:g} V floor. "
+                             f"Loading is only {f['loading_pct']}%, the tap is at {f['tap_pct']}% and {f['new_homes']} new houses sit on a {f['feeder_km']} km feeder.")
+            return {"results": r, "facts": f, "narrate_facts": {k: v for k, v in f.items() if k != "name"},
+                    "task": "Write two or three plain sentences explaining what the measurements show about WHY the limit is breached (not what to do).",
+                    "template": " ".join(parts), "extra": {}}
+        return await self.run_step(state, 1, work)
+
+    async def diagnose(self, state: S) -> dict:
+        dt = state["dt_id"]
+
+        async def work(ctx, st):
+            f = st["facts"]
+            cands = rank_causes(f)
+            if not cands:
+                cands = [{"id": "general_overload", "score": 0.3}]
+            top = cands[0]
+            ids = [c["id"] for c in cands]
+            tpl = {
+                "ev_phase_bunching": f"Most chargers sit on {f.get('busiest_phase')}: {f.get('busiest_phase_charger_share_pct')}% of them, so that phase carries {f.get('busiest_phase_share_pct')}% of the load and the imbalance is {f.get('imbalance_pct')}%. It is {f.get('hour')}:00, inside the evening charging peak.",
+                "tap_not_adjusted": f"{f.get('new_homes')} new houses were connected on a {f.get('feeder_km')} km feeder while the tap stayed at {f.get('tap_pct')}%, so the far end sits {f.get('shortfall_v')} V under the floor.",
+                "high_ambient_heat": f"It is {f.get('outdoor_temp_c')} °C outside, so the transformer starts hotter: top-oil is {f.get('top_oil_c')} °C against the {f.get('alarm_c')} °C alarm.",
+                "general_overload": f"Loading is {f.get('loading_pct')}% of the rating with balanced phases (imbalance {f.get('imbalance_pct')}%), so total demand is above what the transformer can carry.",
+            }
+            chosen, why, source = top["id"], tpl[top["id"]], "rules"
+            if await self.llm.available():
+                prompt = ("Candidate causes (ranked by rules): " + json.dumps([{"id": c["id"], "title": CAUSES[c["id"]], "score": c["score"]} for c in cands])
+                          + "\nFacts: " + json.dumps({k: v for k, v in f.items() if k != "name"}, default=str)
+                          + '\nPick the most likely cause id and explain in one or two plain sentences, using only numbers from the facts. Reply as JSON: {"cause": "<id>", "explanation": "<text>"}')
+                try:
+                    t0 = time.monotonic()
+                    raw = await self.llm.chat(SYSTEM, prompt, json_mode=True, max_tokens=300)
+                    ms = int((time.monotonic() - t0) * 1000)
+                    j = json.loads(raw)
+                    bad = invented_numbers(str(j.get("explanation", "")), {**f, "scores": [c["score"] for c in cands]})
+                    if j.get("cause") in ids and j.get("explanation") and not bad:
+                        chosen, why, source = j["cause"], j["explanation"], "llm"
+                        await self.audit("llm", "llm_call", "Diagnose", f"{self.llm.model}, {ms} ms, chose {chosen}, numbers verified")
+                    else:
+                        await self.audit("llm", "llm_rejected", "Diagnose", f"{self.llm.model}, {ms} ms, cause={j.get('cause')}, bad numbers={bad}; using rules")
+                except Exception as e:
+                    await self.audit("llm", "llm_error", "Diagnose", f"{e!r}; using rules")
+            score = next(c["score"] for c in cands if c["id"] == chosen)
+            evid = {"ev_phase_bunching": ["imbalance_pct", "busiest_phase_charger_share_pct", "loading_pct"],
+                    "tap_not_adjusted": ["min_voltage_v", "tap_pct", "new_homes"],
+                    "high_ambient_heat": ["outdoor_temp_c", "top_oil_c"], "general_overload": ["loading_pct", "imbalance_pct"]}[chosen]
+            inputs = [f"{dt}:{k}" for k in evid if f"{dt}:{k}" in self.store.figures]
+            cf = self.store.register_derived(dt, "diagnosis_confidence", "Diagnosis confidence", "%", round(score * 100), "rule_score",
+                                             inputs, "sum of the weights of the evidence rules that matched")
+            self.store.add_consumer(cf, "agent", "Diagnose"); self.store.add_consumer(cf, "screen", "Agent timeline")
+            fig = {"key": "diagnosis_confidence", "label": "Confidence", "value": round(score * 100), "unit": "%", "figure_id": cf, "decimals": 0}
+            extra = {"cause_id": chosen, "cause": CAUSES[chosen], "confidence": round(score * 100),
+                     "candidates": [{"id": c["id"], "title": CAUSES[c["id"]], "score": c["score"]} for c in cands]}
+            return {"results": [], "extra_figures": [fig], "facts": {"cause_id": chosen, "cause": CAUSES[chosen], "confidence": round(score * 100)},
+                    "template": f"Probable cause: {CAUSE_LC[chosen]}. {why}", "extra": extra, "source_override": source}
+        # Diagnose writes its own wording (rules + optional LLM choice), so no second narration pass
+        out = await self.run_step(state, 2, work)
+        return out
+
+    def build(self):
+        g = StateGraph(S)
+        g.add_node("detect", self.detect)
+        g.add_node("analyse", self.analyse)
+        g.add_node("diagnose", self.diagnose)
+        g.set_entry_point("detect")
+        g.add_edge("detect", "analyse")
+        g.add_edge("analyse", "diagnose")
+        g.add_edge("diagnose", END)
+        return g.compile()

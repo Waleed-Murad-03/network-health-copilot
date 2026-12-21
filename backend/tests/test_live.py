@@ -9,6 +9,7 @@ import main
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "t.db"))
     monkeypatch.setattr(config, "TICK_SECONDS", 0.05)
+    monkeypatch.setattr(config, "AGENT_AUTORUN", False)
     with TestClient(main.app) as c:
         yield c
 

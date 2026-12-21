@@ -21,3 +21,11 @@ export interface Lineage {
   figure_id: string; label: string; value: number; unit: string;
   nodes: LineageNode[]; edges: [string, string][];
 }
+
+export interface AgentFigure { key: string; label: string; value: number; unit: string; figure_id: string; decimals: number }
+export interface AgentStep {
+  run_id: number; dt_id: string; index: number; step: string; status: "running" | "done";
+  text?: string; source?: "llm" | "template" | "rules"; tools?: { name: string; args: Record<string, unknown> }[];
+  figures?: AgentFigure[]; extra?: Record<string, any>;
+}
+export interface AgentRun { run_id: number; dt_id: string; status: "running" | "finished" | "failed"; trigger?: string; steps: AgentStep[]; step_names: string[] }

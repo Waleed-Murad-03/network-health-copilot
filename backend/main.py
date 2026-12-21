@@ -114,6 +114,24 @@ async def reset():
     return {"ok": True}
 
 
+class RunRequest(BaseModel):
+    dt_id: str
+
+
+@app.post("/api/agent/run")
+async def agent_run(r: RunRequest):
+    if runtime.agent.running:
+        raise HTTPException(409, "The agent is already running")
+    import asyncio
+    asyncio.create_task(runtime.agent.run(r.dt_id, "manual"))
+    return {"ok": True}
+
+
+@app.get("/api/agent/latest")
+async def agent_latest():
+    return runtime.agent.latest
+
+
 @app.get("/api/audit")
 async def audit(limit: int = 100):
     return runtime.recent_audit(min(limit, 500))

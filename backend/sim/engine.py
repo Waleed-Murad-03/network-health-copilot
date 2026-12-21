@@ -102,6 +102,14 @@ class Simulator:
             "status": m.status(loading, oil, vmin),
         }
 
+    def counts(self, dt_id: str) -> dict:
+        """Plain counts from the tables: chargers per phase, new homes, feeder length."""
+        with db.connect() as con:
+            ch = {p: con.execute("SELECT COUNT(*) FROM chargers WHERE dt_id=? AND phase=?", (dt_id, p)).fetchone()[0] for p in m.PHASES}
+            new_homes = con.execute("SELECT COUNT(*) FROM homes WHERE dt_id=? AND is_new=1", (dt_id,)).fetchone()[0]
+            km = con.execute("SELECT feeder_km FROM transformers WHERE id=?", (dt_id,)).fetchone()[0]
+        return {"chargers": ch, "new_homes": new_homes, "feeder_km": km}
+
     def all_states(self, settled: bool = False) -> list[dict]:
         with db.connect() as con:
             ids = [r["id"] for r in con.execute("SELECT id FROM transformers ORDER BY id")]

@@ -35,7 +35,8 @@ def test_every_state_figure_has_a_chain_from_a_table(setup):
     sim, st = setup
     state = sim.state("DT-08", settled=True)
     fids = st.register_state(state)
-    assert len(fids) == len([k for k in METRICS if k in state])
+    expected = [k for k in METRICS if k in state or k.startswith(("phase_kw_", "end_voltage_"))]
+    assert len(fids) == len(expected)
     for fid in fids:
         g = st.get(fid)
         kinds = {n["kind"] for n in g["nodes"]}
@@ -91,3 +92,13 @@ def test_api_endpoint(setup):
     r = c.get("/api/lineage/DT-04:min_voltage_v")
     assert r.status_code == 200 and r.json()["unit"] == "V"
     assert c.get("/api/lineage/nope").status_code == 404
+
+
+def test_derived_figure_merges_input_lineage(setup):
+    sim, st = setup
+    st.register_state(sim.state("DT-08", settled=True))
+    fid = st.register_derived("DT-08", "margin_c", "Margin to alarm", "°C", 35.0, "margin_to_alarm", ["DT-08:top_oil_c"], "alarm limit minus top-oil")
+    g = st.get(fid)
+    labels = {n["label"] for n in g["nodes"]}
+    assert {"weather", "margin_to_alarm()", "step_temperature()", "Margin to alarm"} <= labels
+    _acyclic(g)

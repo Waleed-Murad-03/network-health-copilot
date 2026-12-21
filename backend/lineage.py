@@ -33,6 +33,13 @@ METRICS = {
     "hot_spot_c":    ("Hot-spot temperature", "°C", "hot_spot_c", ()),
     "ageing_factor": ("Insulation ageing", "x", "ageing_factor", ()),
     "min_voltage_v": ("End-of-feeder voltage", "V", "end_feeder_voltage", ()),
+    "top_oil_target_c": ("Steady-state top-oil", "°C", "top_oil_steady_c", ()),
+    "phase_kw_L1":   ("Phase L1 load", "kW", "phase_loads", ()),
+    "phase_kw_L2":   ("Phase L2 load", "kW", "phase_loads", ()),
+    "phase_kw_L3":   ("Phase L3 load", "kW", "phase_loads", ()),
+    "end_voltage_L1": ("Phase L1 end voltage", "V", "end_feeder_voltage", ()),
+    "end_voltage_L2": ("Phase L2 end voltage", "V", "end_feeder_voltage", ()),
+    "end_voltage_L3": ("Phase L3 end voltage", "V", "end_feeder_voltage", ()),
     "outdoor_temp_c": ("Outdoor temperature", "°C", None, ("weather",)),
     "rating_kva":    ("Transformer rating", "kVA", None, ("transformers",)),
     "tap_pct":       ("Tap position", "%", None, ("transformers",)),
@@ -68,28 +75,63 @@ class LineageStore:
     # ---- building ----
     def register(self, dt_id: str, metric: str, value, extra_detail: dict | None = None) -> str:
         label, unit, fn, tables = METRICS[metric]
-        fid = figure_id(dt_id, metric)
+        return self.register_custom(dt_id, metric, label, unit, value, tables=tables, fn=fn, extra_detail=extra_detail)
+
+    def register_custom(self, dt_id: str, key: str, label: str, unit: str, value, tables: tuple = (),
+                        fn: str | None = None, extra_detail: dict | None = None) -> str:
+        """A figure that comes straight from source table(s) and/or one simulator function."""
+        fid = figure_id(dt_id, key)
         old = self.figures.get(fid)
         nodes: dict[str, dict] = {}
         edges: set = set()
         for t in tables:
             nodes[f"table:{t}"] = {"id": f"table:{t}", "kind": "table", "label": t, "detail": "SQLite table"}
         root = _walk(fn, nodes, edges, extra_detail or {}) if fn else f"table:{tables[0]}"
-        # Always finish on the value node, so the arrows end at the number itself
         vid = f"value:{fid}"
         nodes[vid] = {"id": vid, "kind": "value", "label": label, "detail": f"{dt_id}: {value} {unit}"}
         edges.add((root, vid))
-        fig = {"figure_id": fid, "dt_id": dt_id, "metric": metric, "label": label, "unit": unit,
-               "value": value, "nodes": nodes, "edges": edges,
-               "consumers": old["consumers"] if old else []}
-        self.figures[fid] = fig
+        self.figures[fid] = {"figure_id": fid, "dt_id": dt_id, "metric": key, "label": label, "unit": unit,
+                             "value": value, "nodes": nodes, "edges": edges, "consumers": old["consumers"] if old else []}
         return fid
+
+    def register_derived(self, dt_id: str, key: str, label: str, unit: str, value, formula: str,
+                         inputs: list[str], detail: str = "") -> str:
+        """A number computed from other figures (e.g. margin = limit - temperature). Lineage merges the inputs' graphs."""
+        fid = figure_id(dt_id, key)
+        old = self.figures.get(fid)
+        self.figures[fid] = {"figure_id": fid, "dt_id": dt_id, "metric": key, "label": label, "unit": unit, "value": value,
+                             "derived": {"formula": formula, "inputs": list(inputs), "detail": detail},
+                             "consumers": old["consumers"] if old else []}
+        return fid
+
+    def _graph(self, fid: str) -> tuple[dict, set]:
+        """Nodes and edges that explain a figure (no tool/agent/screen consumers yet)."""
+        fig = self.figures[fid]
+        d = fig.get("derived")
+        if not d:
+            return {k: dict(v) for k, v in fig["nodes"].items()}, set(fig["edges"])
+        nodes: dict[str, dict] = {}
+        edges: set = set()
+        fn_id = f"function:{d['formula']}"
+        nodes[fn_id] = {"id": fn_id, "kind": "function", "label": d["formula"] + "()", "detail": d["detail"] or d["formula"]}
+        for inp in d["inputs"]:
+            n, e = self._graph(inp)
+            nodes.update(n); edges |= e
+            edges.add((f"value:{inp}", fn_id))
+        vid = f"value:{fid}"
+        nodes[vid] = {"id": vid, "kind": "value", "label": fig["label"], "detail": f"{fig['dt_id']}: {fig['value']} {fig['unit']}"}
+        edges.add((fn_id, vid))
+        return nodes, edges
 
     def register_state(self, state: dict) -> list[str]:
         """Register every figure that one Simulator.state() dict contains."""
         dt = state["id"]
         detail = {"phase_loads": "kW per phase: " + ", ".join(f"{p} {v}" for p, v in state["phase_kw"].items())}
-        return [self.register(dt, k, state[k], detail) for k in METRICS if k in state]
+        flat = dict(state)
+        for p in PHASE_FIGS:
+            flat[f"phase_kw_{p}"] = state["phase_kw"][p]
+            flat[f"end_voltage_{p}"] = state["end_voltage_v"][p]
+        return [self.register(dt, k, flat[k], detail) for k in METRICS if k in flat]
 
     def add_consumer(self, fid: str, kind: str, name: str, detail: str = "") -> None:
         """Record that a tool / agent step / screen widget used this figure."""
@@ -106,8 +148,7 @@ class LineageStore:
         fig = self.figures.get(fid)
         if fig is None:
             return None
-        nodes = {k: dict(v) for k, v in fig["nodes"].items()}
-        edges = set(fig["edges"])
+        nodes, edges = self._graph(fid)
         # Consumers extend the chain after the value: value -> tool(s) -> agent(s) -> screen(s).
         # Each layer links to every node of the previous non-empty layer.
         prev = [f"value:{fig['figure_id']}"]

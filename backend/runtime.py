@@ -15,6 +15,7 @@ import config
 import db
 from lineage import store as lineage_store, METRICS
 from sim.engine import Simulator
+from agent.runner import AgentRunner
 
 
 def _now() -> str:
@@ -27,6 +28,7 @@ class Runtime:
         self.clients: set[WebSocket] = set()
         self.prev_status: dict[str, str] = {}
         self._task: asyncio.Task | None = None
+        self.agent = AgentRunner(self)
 
     # ---------- lifecycle ----------
     async def start(self):
@@ -77,6 +79,11 @@ class Runtime:
             old = self.prev_status.get(s["id"])
             if old != s["status"]:
                 self.prev_status[s["id"]] = s["status"]
+                if s["status"] == "alarm" and config.AGENT_AUTORUN and s["id"] not in self.agent.auto_handled and not self.agent.running:
+                    self.agent.auto_handled.add(s["id"])
+                    asyncio.create_task(self.agent.run(s["id"], "auto"))
+                if s["status"] == "ok":
+                    self.agent.auto_handled.discard(s["id"])
                 await self.audit("simulator", "status_change", detail=(
                     f"{s['id']} {old} -> {s['status']} (loading {s['loading_pct']}%, top-oil {s['top_oil_c']} C, "
                     f"min voltage {s['min_voltage_v']} V)"))
@@ -94,7 +101,7 @@ class Runtime:
     async def connect(self, ws: WebSocket):
         await ws.accept()
         self.clients.add(ws)
-        await ws.send_text(json.dumps({"type": "hello", "audit": self.recent_audit(50)}))
+        await ws.send_text(json.dumps({"type": "hello", "audit": self.recent_audit(50), "agent": self.agent.latest}))
         await ws.send_text(json.dumps(self.snapshot()))
 
     def disconnect(self, ws: WebSocket):
