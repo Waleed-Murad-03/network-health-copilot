@@ -135,7 +135,7 @@ def seed(reset: bool = True) -> None:
                 con.execute(
                     "INSERT INTO chargers (dt_id,phase,kw) VALUES (?,?,?)",
                     (i, PHASES[c % 3], 22.0 if kind == "ev_hub" else 7.4))
-        con.execute("INSERT INTO weather (id,outdoor_temp_c,hour_of_day) VALUES (1, 30, 14)")
+        con.execute("INSERT INTO weather (id,outdoor_temp_c,hour_of_day) VALUES (1, 30, 19)")
         con.execute("INSERT INTO audit_log (ts,actor,event,detail) VALUES (datetime('now'),'system','seed','synthetic data loaded')")
 
 

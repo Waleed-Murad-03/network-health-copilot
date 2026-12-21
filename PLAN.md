@@ -16,7 +16,7 @@ Control panel (causes) -> Simulator (pure Python) -> SQLite -> FastAPI + WebSock
 - [x] 0. Save PLAN.md; create .gitignore (incl. reference/); push
 - [x] 1. Skeleton: FastAPI health + Vite/Tailwind/Barlow brand tokens + .env.example + README
 - [x] 2. SQLite schema + synthetic Pune data
-- [ ] 3. Simulator physics, causes, unit tests (both scenarios)
+- [x] 3. Simulator physics, causes, unit tests (both scenarios)
 - [ ] 4. Lineage engine + /api/lineage + tests
 - [ ] 5. WebSocket live state + audit log backend
 - [ ] 6. Frontend shell: layout, control panel, live numbers, lineage hover diagram
