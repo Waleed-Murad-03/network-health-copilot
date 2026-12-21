@@ -1,13 +1,27 @@
 """Network Health Copilot: FastAPI entry point."""
+import contextlib
+from typing import Literal
+
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 
 import config
 from fastapi import HTTPException
 from lineage import store as lineage_store
 
-app = FastAPI(title="Network Health Copilot")
+from runtime import runtime
+
+
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI):
+    await runtime.start()
+    yield
+    await runtime.stop()
+
+
+app = FastAPI(title="Network Health Copilot", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
@@ -47,3 +61,69 @@ async def lineage_get(figure_id: str):
     if g is None:
         raise HTTPException(404, f"No lineage recorded for {figure_id}")
     return g
+
+
+# ---------- live state, causes, audit ----------
+class Cause(BaseModel):
+    cause: Literal["add_chargers", "outdoor_temp", "hour", "add_houses"]
+    dt_id: str | None = None
+    phase: Literal["L1", "L2", "L3"] | None = None
+    n: int = 1
+    value: float | None = None
+
+
+@app.get("/api/state")
+async def state():
+    return runtime.snapshot()
+
+
+@app.post("/api/causes")
+async def set_cause(c: Cause):
+    """The control panel changes a cause; the simulator recalculates everything."""
+    sim = runtime.sim
+    if c.cause == "add_chargers":
+        if not (c.dt_id and c.phase and 1 <= c.n <= 30):
+            raise HTTPException(422, "add_chargers needs dt_id, phase and n between 1 and 30")
+        sim.add_chargers(c.dt_id, c.phase, c.n)
+        text = f"Added {c.n} EV chargers (22 kW) on phase {c.phase} at {c.dt_id}"
+    elif c.cause == "add_houses":
+        if not (c.dt_id and 1 <= c.n <= 100):
+            raise HTTPException(422, "add_houses needs dt_id and n between 1 and 100")
+        sim.add_houses(c.dt_id, c.n)
+        text = f"Connected {c.n} new houses at the far end of the {c.dt_id} feeder"
+    elif c.cause == "outdoor_temp":
+        if c.value is None or not (-5 <= c.value <= 55):
+            raise HTTPException(422, "outdoor_temp needs value between -5 and 55")
+        sim.set_outdoor_temp(c.value)
+        text = f"Outdoor temperature set to {c.value} C"
+    else:
+        if c.value is None or not (0 <= c.value <= 23):
+            raise HTTPException(422, "hour needs value between 0 and 23")
+        sim.set_hour(int(c.value))
+        text = f"Time of day set to {int(c.value):02d}:00"
+    await runtime.audit("human", "cause_changed", detail=text)
+    await runtime.push_state()
+    return {"ok": True, "detail": text}
+
+
+@app.post("/api/reset")
+async def reset():
+    runtime.sim.reset()
+    await runtime.audit("human", "scenario_reset", detail="Simulator returned to the healthy baseline")
+    await runtime.push_state(settled=True)
+    return {"ok": True}
+
+
+@app.get("/api/audit")
+async def audit(limit: int = 100):
+    return runtime.recent_audit(min(limit, 500))
+
+
+@app.websocket("/ws")
+async def ws_endpoint(ws: WebSocket):
+    await runtime.connect(ws)
+    try:
+        while True:
+            await ws.receive_text()   # we only push; this keeps the socket open
+    except WebSocketDisconnect:
+        runtime.disconnect(ws)

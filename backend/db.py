@@ -112,14 +112,18 @@ def init_db() -> None:
         con.executescript(SCHEMA)
 
 
-def seed(reset: bool = True) -> None:
-    """Fill the tables with deterministic synthetic data. reset=True wipes the data tables first."""
+def seed(reset: bool = True, keep_logs: bool = False) -> None:
+    """Fill the tables with deterministic synthetic data. reset=True wipes the data tables first.
+
+    keep_logs=True keeps audit_log / lineage / mailbox / incidents / actions (used by Reset in the UI)."""
     init_db()
     rng = random.Random(SEED)
     with connect() as con:
         if reset:
-            for t in ("homes", "chargers", "transformers", "weather", "readings",
-                      "incidents", "actions", "audit_log", "lineage", "mailbox"):
+            tables = ["homes", "chargers", "transformers", "weather", "readings"]
+            if not keep_logs:
+                tables += ["incidents", "actions", "audit_log", "lineage", "mailbox"]
+            for t in tables:
                 con.execute(f"DELETE FROM {t}")
         for (i, name, area, kind, lat, lng, kva, km, r, n_homes, n_chg) in TRANSFORMERS:
             con.execute(
@@ -136,7 +140,8 @@ def seed(reset: bool = True) -> None:
                     "INSERT INTO chargers (dt_id,phase,kw) VALUES (?,?,?)",
                     (i, PHASES[c % 3], 22.0 if kind == "ev_hub" else 7.4))
         con.execute("INSERT INTO weather (id,outdoor_temp_c,hour_of_day) VALUES (1, 30, 19)")
-        con.execute("INSERT INTO audit_log (ts,actor,event,detail) VALUES (datetime('now'),'system','seed','synthetic data loaded')")
+        if not keep_logs:
+            con.execute("INSERT INTO audit_log (ts,actor,event,detail) VALUES (datetime('now'),'system','seed','synthetic data loaded')")
 
 
 if __name__ == "__main__":

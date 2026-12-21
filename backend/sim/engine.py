@@ -59,7 +59,7 @@ class Simulator:
             return con.execute("SELECT base_tap_pct FROM transformers WHERE id=?", (dt_id,)).fetchone()[0]
 
     def reset(self) -> None:
-        db.seed()
+        db.seed(keep_logs=True)
         self.oil.clear()
 
     # ---------- reading state ----------
