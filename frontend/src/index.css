@@ -155,3 +155,4 @@ nav[aria-label="Transformers"] { animation: flyInUp .7s var(--spring) .45s both;
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .glass { background: var(--glass-solid); }
 }
+@media (pointer: coarse), (max-width: 639px) { button[aria-label^="Zoom"], button[aria-label^="Fit"], button[aria-label="Close panel"], button[aria-label^="Switch to"] { min-width: 44px; min-height: 44px; } }

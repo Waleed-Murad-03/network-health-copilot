@@ -30,6 +30,7 @@ export interface StageProps {
   alarms: number; mailCount: number; runAgent: (id?: string) => void;
 }
 
+const innerHeightNow = () => window.innerHeight;
 const useWidth = () => {
   const [w, setW] = useState(window.innerWidth);
   useEffect(() => { const f = () => setW(window.innerWidth); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
@@ -40,7 +41,8 @@ const useWidth = () => {
 export default function StageShell(p: StageProps) {
   const [panel, setPanel] = useState<PanelId | null>("agent");
   const width = useWidth();
-  const dockW = Math.round(Math.min(440, Math.max(340, width * 0.3)));
+  const phone = width < 640, tablet = width >= 640 && width < 1024;
+  const dockW = phone ? width - 16 : Math.round(Math.min(440, Math.max(tablet ? 320 : 340, width * (tablet ? 0.42 : 0.3))));
   const open = panel !== null;
   const close = useCallback(() => setPanel(null), []);
   const pick = (id: PanelId) => setPanel((cur) => (cur === id ? null : id));
@@ -85,7 +87,7 @@ export default function StageShell(p: StageProps) {
     agent: p.run ? `${p.run.dt_id} · ${status === "awaiting_approval" ? "waiting for you" : status === "running" ? "working" : "last run finished"}` : "Starts by itself on an alarm",
     causes: "Change what happens on the network", details: cur ? `${cur.id} · ${cur.name}` : undefined, charts: `Live history of ${p.selected}`, audit: "Every step the system took", mailbox: "Work orders sent after you approve",
   };
-  const insets = { l: 92, r: open ? dockW + 24 : 12, t: 80, b: 84 };
+  const insets = phone ? { l: 8, r: 8, t: 68, b: open ? Math.round(innerHeightNow() * 0.56) + 96 : 96 } : { l: 92, r: open ? dockW + 24 : 12, t: 80, b: 84 };
 
   return (
     <div className="fixed inset-0 overflow-hidden">
@@ -95,14 +97,14 @@ export default function StageShell(p: StageProps) {
         </Suspense>
       </ErrorBoundary>
 
-      <HudTopBar alarms={p.alarms} connected={p.connected} ollama={p.ollama} activepieces={p.activepieces} />
+      <HudTopBar phone={phone} alarms={p.alarms} connected={p.connected} ollama={p.ollama} activepieces={p.activepieces} />
       <MissionIsland cx={(insets.l + width - insets.r) / 2} maxW={Math.min(560, width - insets.l - insets.r - 24)} run={p.run} onOpen={() => setPanel("agent")} manual={manual} onResume={resume} />
       <Toasts cx={(insets.l + width - insets.r) / 2} audit={p.audit} />
       <CommandPalette open={pal} onClose={() => setPal(false)} commands={commands} />
       <ContextMenu at={menu} title={menu?.id ?? ""} items={menuItems} onClose={() => setMenu(null)} />
-      <Rail panel={panel} onPick={pick} mailCount={p.mailCount} agentState={agentState} />
+      <Rail bar={phone} panel={panel} onPick={pick} mailCount={p.mailCount} agentState={agentState} />
 
-      <Dock open={open} title={panel ? PANEL_LABEL[panel] : ""} subtitle={panel ? subtitle[panel] : undefined} onClose={close} width={dockW}
+      <Dock sheet={phone} open={open} title={panel ? PANEL_LABEL[panel] : ""} subtitle={panel ? subtitle[panel] : undefined} onClose={close} width={dockW}
         scrollable={panel === "details" || panel === "charts" || panel === "audit" || panel === "mailbox"}>
         {panel === "agent" && <LivePanel run={p.run} selected={p.selected} onRun={() => p.runAgent()} />}
         {panel === "causes" && <ControlPanel tx={p.tx} selected={p.selected} onSelect={p.select} />}
@@ -119,7 +121,7 @@ export default function StageShell(p: StageProps) {
         {panel === "mailbox" && <div className="h-full p-3"><Mailbox /></div>}
       </Dock>
 
-      <div className="pointer-events-none fixed bottom-3 left-[92px] z-20 flex items-center gap-3 transition-[right] duration-500" style={{ right: open ? dockW + 24 : 12 }}>
+      <div className={phone ? "hidden" : "pointer-events-none fixed bottom-3 left-[92px] z-20 flex items-center gap-3 transition-[right] duration-500"} style={{ right: open ? dockW + 24 : 12 }}>
         <div className="pointer-events-auto hidden xl:block"><Ticker run={p.run} audit={p.audit} /></div>
         <div className="pointer-events-auto min-w-0 flex-1"><BottomStrip tx={p.tx} selected={p.selected} onSelect={p.select} /></div>
       </div>
