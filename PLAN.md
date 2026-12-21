@@ -21,7 +21,7 @@ Control panel (causes) -> Simulator (pure Python) -> SQLite -> FastAPI + WebSock
 - [x] 5. WebSocket live state + audit log backend
 - [x] 6. Frontend shell: layout, control panel, live numbers, lineage hover diagram
 - [x] 7. 3D map: markers, rising columns, pulsing rings, fly-to
-- [ ] 8. 3D transformer card with heat glow
+- [x] 8. 3D transformer card with heat glow
 - [ ] 9. LangGraph agent: tools, Ollama client, number validator, Detect > Analyse > Diagnose
 - [ ] 10. Recommend > Orchestrate with approval interrupt; Approve/Reject + tests
 - [ ] 11. Restore & learn; before/after charts; KPIs

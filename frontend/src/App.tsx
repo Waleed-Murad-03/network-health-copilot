@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useLive } from "./lib/useLive";
 import { LineageProvider } from "./components/Fig";
 import ControlPanel from "./components/ControlPanel";
@@ -6,6 +6,8 @@ import TransformerTiles from "./components/TransformerTiles";
 import Detail from "./components/Detail";
 import AuditLog from "./components/AuditLog";
 import MapScene from "./components/MapScene";
+
+const TransformerCard3D = lazy(() => import("./components/TransformerCard3D"));   // three.js loads on demand
 
 type Health = { backend: string; ollama: string; activepieces: string };
 
@@ -63,9 +65,12 @@ export default function App() {
             <MapScene tx={tx} selected={selected} focus={focus} onSelect={select} />
             <TransformerTiles tx={tx} selected={selected} onSelect={select} />
             <div className="grid gap-4 xl:grid-cols-2">
+              <Suspense fallback={<div className="glass h-[380px]" />}>
+                <TransformerCard3D t={tx.find((t) => t.id === selected)} />
+              </Suspense>
               <Detail t={tx.find((t) => t.id === selected)} />
-              <div className="h-[300px] xl:h-auto"><AuditLog audit={audit} /></div>
             </div>
+            <div className="h-[280px]"><AuditLog audit={audit} /></div>
           </div>
         </div>
       </div>
