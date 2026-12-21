@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useLive } from "./lib/useLive";
 import { LineageProvider } from "./components/Fig";
 import ControlPanel from "./components/ControlPanel";
+import KpiStrip from "./components/KpiStrip";
 import TransformerTiles from "./components/TransformerTiles";
 import Detail from "./components/Detail";
 import AuditLog from "./components/AuditLog";
@@ -49,9 +50,15 @@ export default function App() {
     <LineageProvider>
       <div className="mx-auto flex min-h-full max-w-[1500px] flex-col gap-4 p-4 md:p-6">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl text-white md:text-3xl">Network Health Copilot</h1>
-            <p className="text-sm text-mist/70">Distribution network, Pune · synthetic data · {alarms ? <b className="text-alert">{alarms} in alarm</b> : "all transformers healthy"}</p>
+          <div className="flex items-center gap-4">
+            {/* Logo on a white badge = the brand book's "full colour with background" variant; never recoloured, stretched or shadowed */}
+            <span className="grid place-items-center rounded-xl bg-white px-4 py-2.5">
+              <img src="/esyasoft-logo.png" alt="Esyasoft" width={151} height={31} className="block h-[31px] w-[151px] max-w-none" />
+            </span>
+            <div className="border-l border-white/15 pl-4">
+              <h1 className="text-2xl text-white md:text-3xl">Network Health Copilot</h1>
+              <p className="text-sm text-mist/70">Distribution network, Pune · synthetic data · {alarms ? <b className="text-alert">{alarms} in alarm</b> : "all transformers healthy"}</p>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             <Pill label="Simulator" ok={connected} />
@@ -59,6 +66,8 @@ export default function App() {
             <Pill label="Activepieces" ok={health?.activepieces === "up"} />
           </div>
         </header>
+
+        <KpiStrip />
 
         <div className="grid flex-1 gap-4 lg:grid-cols-[340px_1fr]">
           <ControlPanel tx={tx} selected={selected} onSelect={select} />

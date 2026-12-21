@@ -85,9 +85,11 @@ def rank_causes(f: dict) -> list[dict]:
 class NetworkAgent:
     def __init__(self, sim: Simulator, store: LineageStore, llm: OllamaClient,
                  emit: Callable[[dict], Awaitable[None]], audit: Callable[..., Awaitable[dict]],
-                 on_actions: Callable[[], Awaitable[None]] | None = None):
+                 on_actions: Callable[[], Awaitable[None]] | None = None,
+                 mark: Callable[[str, str], None] | None = None):
         self.sim, self.store, self.llm, self.emit, self.audit = sim, store, llm, emit, audit
         self.on_actions = on_actions or (lambda: asyncio.sleep(0))
+        self.mark = mark or (lambda dt, label: None)
 
     # ---------- LLM with guard rail ----------
     async def narrate(self, step: str, task: str, facts: dict, template: str) -> tuple[str, str]:
@@ -157,7 +159,9 @@ class NetworkAgent:
                 br.append(("voltage", f"the lowest end-of-feeder voltage is {f['min_voltage_v']} V against the {m.VOLTAGE_FLOOR_V:g} V floor"))
             body = "; ".join(b[1] for b in br) if br else "all readings are inside their limits"
             tpl = f"{f['name']} ({dt}) needs attention: {body}. Outdoor temperature is {f['outdoor_temp_c']} °C."
-            return {"results": r, "facts": f, "narrate_facts": {**f, "breaches": [b[1] for b in br]},
+            sb = self.sim.state(dt, settled=True)
+            before = {"loading_pct": sb["loading_pct"], "top_oil_c": sb["top_oil_target_c"], "imbalance_pct": sb["imbalance_pct"], "min_voltage_v": sb["min_voltage_v"]}
+            return {"results": r, "facts": {**f, "before_settled": before}, "narrate_facts": {**f, "breaches": [b[1] for b in br]},
                     "task": "Write two plain sentences: which transformer has a problem, which limits are breached and by how much.",
                     "template": tpl, "extra": {"breaches": [b[0] for b in br]}}
         return await self.run_step(state, 0, work)
@@ -264,6 +268,9 @@ class NetworkAgent:
             results, ids = [], []
             for i, sp in enumerate(specs):
                 sp["confidence_fig"] = conf
+                ok, tried = P.lesson_stats(f["cause_id"], sp["kind"])
+                if tried:
+                    sp["why"] = sp["why"] + [f"Learned from earlier incidents: this fix restored the transformer {ok} of {tried} time{'s' if tried != 1 else ''}."]
                 if sp["kind"] != "escalate_to_engineer":
                     self._attach_prediction(ctx, dt, f"a{st['run_id']}_{i}", sp, results)
                 else:
@@ -338,6 +345,8 @@ class NetworkAgent:
                     esc["impact"] = "No change was made to the network."
                     aid = P.insert_action(con, inc, dt, esc, 2, status="escalated")
                     escalated = True
+        if applied:
+            self.mark(dt, "Fix applied")
         await self.on_actions()
         reasons = "; ".join(f"{r['title']}" + (f" ({r['reject_reason']})" if r.get("reject_reason") else "") for r in rejected)
         if P.pending_count(inc) > 0:
@@ -363,7 +372,44 @@ class NetworkAgent:
         return {"steps": [rec], "round": rnd}
 
     def _after_apply(self, state: S) -> str:
-        return "wait" if P.pending_count(state["incident_id"]) > 0 else END
+        return "wait" if P.pending_count(state["incident_id"]) > 0 else "restore"
+
+    # ---------- Restore & learn ----------
+    async def restore(self, state: S) -> dict:
+        dt, inc = state["dt_id"], state["incident_id"]
+
+        async def work(ctx, st):
+            f = st["facts"]
+            applied = [a for a in P.list_actions(inc) if a["status"] == "done"]
+            if not applied:
+                text = ("No fix was applied, so there is nothing to verify. The transformer is unchanged and the case stays open for the duty engineer."
+                        if self.sim.what_if(dt, [])["status"] == "alarm" else "No fix was needed or applied.")
+                P.close_incident(inc, "Escalated", text)
+                return {"results": [], "facts": {}, "template": text, "extra": {"outcome": "no_change", "applied": 0}}
+            if config.RESTORE_SECONDS > 0:
+                await asyncio.sleep(config.RESTORE_SECONDS)       # let the temperature settle so the comparison is fair
+            r = T.verify_outcome(ctx, dt, f["before_settled"])
+            d = r["data"]
+            restored = d["status_after"] != "alarm"
+            cause = f.get("cause_id", "unknown")
+            P.save_lesson(inc, dt, cause, [a["kind"] for a in applied], d["before"], d["after"], restored)
+            n_ok, n = P.lesson_stats(cause, applied[0]["kind"])
+            b, a = d["before"], d["after"]
+            if restored:
+                tpl = (f"Restored. Loading went from {b['loading_pct']}% to {a['loading_pct']}%, top-oil from {b['top_oil_c']} °C to {a['top_oil_c']} °C, "
+                       f"phase imbalance from {b['imbalance_pct']}% to {a['imbalance_pct']}%.")
+            else:
+                tpl = (f"Not yet restored: loading is {a['loading_pct']}% and top-oil {a['top_oil_c']} °C after the fix. "
+                       "The case stays open for the duty engineer.")
+            tpl += f" I saved this as a lesson: {CAUSE_LC.get(cause, cause)} was handled this way {n} time{'s' if n != 1 else ''}, restored {n_ok}."
+            P.close_incident(inc, "Restored" if restored else "Open", tpl)
+            await self.audit("agent", "lesson_saved", "Restore & learn", f"{cause}: {', '.join(a['kind'] for a in applied)} -> {'restored' if restored else 'not restored'}")
+            facts = {"before": b, "after": a, "restored": restored, "times_tried": n, "times_restored": n_ok}
+            return {"results": [r], "facts": {}, "narrate_facts": facts, "template": tpl,
+                    "extra": {"outcome": "restored" if restored else "not_restored", "applied": len(applied), "before": b, "after": a, "times_tried": n, "times_restored": n_ok},
+                    "task": "Write two plain sentences: whether the transformer is restored, the before and after numbers, and that the outcome was saved as a lesson for next time."}
+        return await self.run_step(state, 5, work)
+
 
     def build(self, checkpointer=None):
         g = StateGraph(S)
@@ -381,5 +427,7 @@ class NetworkAgent:
         g.add_edge("recommend", "orch_start")
         g.add_edge("orch_start", "wait")
         g.add_edge("wait", "orch_apply")
-        g.add_conditional_edges("orch_apply", self._after_apply, {"wait": "wait", END: END})
+        g.add_node("restore", self.restore)
+        g.add_conditional_edges("orch_apply", self._after_apply, {"wait": "wait", "restore": "restore"})
+        g.add_edge("restore", END)
         return g.compile(checkpointer=checkpointer)

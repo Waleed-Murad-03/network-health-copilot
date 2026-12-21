@@ -155,3 +155,27 @@ def apply_effect(sim: Simulator, dt: str, kind: str, args: dict) -> None:
     elif kind == "cap_charger_power":
         sim.cap_charger_power(dt, float(args["factor"]))
     # escalate_to_engineer: no simulator change by design
+
+
+# ---------- learning: what worked before ----------
+def save_lesson(incident_id: int, dt: str, cause: str, kinds: list[str], before: dict, after: dict, restored: bool) -> int:
+    from datetime import datetime, timezone
+    with db.connect() as con:
+        return con.execute("INSERT INTO lessons (incident_id,dt_id,cause,action_kinds,before,after,restored,created_at) VALUES (?,?,?,?,?,?,?,?)",
+                           (incident_id, dt, cause, json.dumps(sorted(kinds)), json.dumps(before), json.dumps(after), int(restored),
+                            datetime.now(timezone.utc).isoformat(timespec="seconds"))).lastrowid
+
+
+def lesson_stats(cause: str, kind: str) -> tuple[int, int]:
+    """(times it restored the transformer, times it was tried) for this cause and action kind."""
+    with db.connect() as con:
+        rows = con.execute("SELECT action_kinds, restored FROM lessons WHERE cause=?", (cause,)).fetchall()
+    used = [r for r in rows if kind in json.loads(r["action_kinds"])]
+    return sum(r["restored"] for r in used), len(used)
+
+
+def close_incident(incident_id: int, status: str, summary: str) -> None:
+    from datetime import datetime, timezone
+    closed = datetime.now(timezone.utc).isoformat(timespec="seconds") if status in ("Restored", "Escalated") else None
+    with db.connect() as con:
+        con.execute("UPDATE incidents SET status=?, closed_at=?, summary=? WHERE id=?", (status, closed, summary, incident_id))

@@ -64,7 +64,7 @@ class AgentRunner:
             self.latest["incident_id"] = inc
             await self.rt.audit("agent", "run_started", detail=f"{dt_id} ({trigger}), incident {inc}")
             await self._set_status("running")
-            graph = NetworkAgent(self.rt.sim, lineage_store, self.llm, self._emit, self.rt.audit, self._push_actions).build(MemorySaver())
+            graph = NetworkAgent(self.rt.sim, lineage_store, self.llm, self._emit, self.rt.audit, self._push_actions, getattr(self.rt, "mark", None)).build(MemorySaver())
             cfg = {"configurable": {"thread_id": str(rid)}}
             await graph.ainvoke({"run_id": rid, "dt_id": dt_id, "steps": [], "facts": {}, "incident_id": inc, "round": 0}, cfg)
             while (await graph.aget_state(cfg)).next:          # graph is paused waiting for the human
@@ -74,9 +74,8 @@ class AgentRunner:
                     await self._decided.wait()
                 await self._set_status("running")
                 await graph.ainvoke(Command(resume=True), cfg)
-            with db.connect() as con:
-                con.execute("UPDATE incidents SET status='Actioned' WHERE id=?", (inc,))
             await self._set_status("finished")
+            await self.rt.broadcast({"type": "kpis_changed"})
         except asyncio.CancelledError:
             with db.connect() as con:
                 con.execute("UPDATE actions SET status='cancelled' WHERE incident_id=? AND status='pending'", (self.latest["incident_id"],))

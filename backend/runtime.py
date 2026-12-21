@@ -7,6 +7,8 @@ Messages sent to browsers over /ws:
 """
 import asyncio
 import json
+import time
+from collections import deque
 from datetime import datetime, timezone
 
 from fastapi import WebSocket
@@ -29,6 +31,8 @@ class Runtime:
         self.prev_status: dict[str, str] = {}
         self._task: asyncio.Task | None = None
         self.agent = AgentRunner(self)
+        self.history: dict[str, deque] = {}     # per transformer: recent readings for the before/after charts
+        self.markers: dict[str, list] = {}      # per transformer: moments when a fix was applied
 
     # ---------- lifecycle ----------
     async def start(self):
@@ -69,8 +73,18 @@ class Runtime:
             s["figures"] = {k: f"{s['id']}:{k}" for k in METRICS if k in s}
         return {"type": "state", "ts": _now(), "transformers": states}
 
+    def mark(self, dt_id: str, label: str) -> None:
+        self.markers.setdefault(dt_id, []).append({"t": time.time(), "label": label})
+
+    def history_for(self, dt_id: str) -> dict:
+        return {"dt_id": dt_id, "points": list(self.history.get(dt_id, [])), "markers": self.markers.get(dt_id, [])}
+
     async def push_state(self, settled: bool = False):
         snap = self.snapshot(settled)
+        now = time.time()
+        for s in snap["transformers"]:
+            self.history.setdefault(s["id"], deque(maxlen=240)).append(
+                {"t": round(now, 1), "loading_pct": s["loading_pct"], "top_oil_c": s["top_oil_c"], "min_voltage_v": s["min_voltage_v"]})
         await self._detect_changes(snap["transformers"])
         await self.broadcast(snap)
 

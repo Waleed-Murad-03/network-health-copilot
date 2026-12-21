@@ -24,6 +24,7 @@ class FakeRT:
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "t.db"))
     monkeypatch.setattr(config, "AGENT_STEP_PAUSE", 0)
+    monkeypatch.setattr(config, "RESTORE_SECONDS", 0)
     sim = Simulator(); sim.reset()
     rt = FakeRT(sim)
     runner = AgentRunner(rt)
@@ -117,7 +118,7 @@ def test_reject_really_rejects_then_replans_then_escalates(env):
         assert statuses.count("rejected") == 4 and statuses[-1] == "escalated"
         assert not any(a[1] == "action_applied" for a in rt.audits)
         assert any(a[1] == "action_rejected" and "Not during the evening peak" in a[3] for a in rt.audits)
-        assert runner.latest["steps"][-1]["extra"]["escalated"] is True
+        assert last_step(runner, "Orchestrate")["extra"]["escalated"] is True
         counts = sim.counts(dt)["chargers"]
         assert counts == {"L1": 4, "L2": 12, "L3": 4}                                              # no charger moved
     asyncio.run(go())
@@ -213,3 +214,94 @@ def test_what_if_does_not_touch_the_live_data(env):
     before = sim.state("DT-08", settled=True)
     sim.what_if("DT-08", [("stagger_charging", {}), ("rephase_chargers", {"n": 4}), ("tap_change", {"delta_pct": 5})])
     assert sim.state("DT-08", settled=True) == before
+
+
+# ---------------- Restore & learn ----------------
+import kpis
+from lineage import store as lineage_store
+
+
+def last_step(runner, name):
+    return next(s for s in runner.latest["steps"] if s["step"] == name)
+
+
+def test_restore_verifies_with_before_after_and_saves_a_lesson(env):
+    sim, rt, runner = env
+    async def go():
+        dt = scenario(sim, 1)
+        task = asyncio.create_task(runner.run(dt))
+        await awaiting(runner)
+        for a in list(pending(runner)):
+            await runner.decide(a["id"], "approve")
+        await task
+        r = last_step(runner, "Restore & learn")
+        assert r["status"] == "done" and r["extra"]["outcome"] == "restored"
+        b, a = r["extra"]["before"], r["extra"]["after"]
+        assert b["loading_pct"] > 100 and a["loading_pct"] < 85                  # real numbers from the simulator
+        assert a["loading_pct"] == sim.state(dt, settled=True)["loading_pct"]
+        keys = {f["key"] for f in r["figures"]}
+        assert {"before_loading_pct", "after_loading_pct", "after_top_oil_c"} <= keys
+        with db.connect() as con:
+            les = con.execute("SELECT * FROM lessons").fetchall()
+            inc = con.execute("SELECT * FROM incidents").fetchone()
+        assert len(les) == 1 and les[0]["restored"] == 1 and les[0]["cause"] == "ev_phase_bunching"
+        assert inc["status"] == "Restored" and inc["closed_at"]
+        assert any(x[1] == "lesson_saved" for x in rt.audits)
+        # lineage for the "after" figure goes through the settled_state function
+        g = lineage_store.get(next(f["figure_id"] for f in r["figures"] if f["key"] == "after_loading_pct"))
+        assert any(n["label"] == "settled_state()" for n in g["nodes"])
+    asyncio.run(go())
+
+
+def test_next_incident_cites_the_lesson(env):
+    sim, rt, runner = env
+    async def go():
+        dt = scenario(sim, 1)
+        task = asyncio.create_task(runner.run(dt)); await awaiting(runner)
+        for a in list(pending(runner)):
+            await runner.decide(a["id"], "approve")
+        await task
+        sim.reset()
+        scenario(sim, 1)
+        task = asyncio.create_task(runner.run(dt))
+        await wait_for(lambda: runner.latest["run_id"] == 2)
+        await awaiting(runner)
+        whys = [w for a in pending(runner) for w in a["why"]]
+        assert any("restored the transformer 1 of 1 time" in w for w in whys)
+        runner.abort(); await task
+    asyncio.run(go())
+
+
+def test_nothing_applied_means_no_lesson_and_incident_escalated(env):
+    sim, rt, runner = env
+    async def go():
+        dt = scenario(sim, 1)
+        task = asyncio.create_task(runner.run(dt)); await awaiting(runner)
+        for a in list(pending(runner)):
+            await runner.decide(a["id"], "reject")
+        await wait_for(lambda: len(pending(runner)) == 2 and runner.latest["status"] == "awaiting_approval")
+        for a in list(pending(runner)):
+            await runner.decide(a["id"], "reject")
+        await task
+        r = last_step(runner, "Restore & learn")
+        assert r["extra"]["outcome"] == "no_change"
+        with db.connect() as con:
+            assert con.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 0
+            assert con.execute("SELECT status FROM incidents").fetchone()[0] == "Escalated"
+    asyncio.run(go())
+
+
+def test_kpis_count_real_records_and_have_lineage(env):
+    sim, rt, runner = env
+    async def go():
+        dt = scenario(sim, 1)
+        task = asyncio.create_task(runner.run(dt)); await awaiting(runner)
+        await runner.decide(by_kind(runner, "stagger_charging")[0]["id"], "reject")
+        await runner.decide(by_kind(runner, "rephase_chargers")[0]["id"], "approve")
+        await task
+        k = {x["label"]: x for x in kpis.compute(lineage_store)}
+        assert k["Incidents handled"]["value"] == 1 and k["Restored"]["value"] == 1 and k["Lessons learned"]["value"] == 1
+        assert k["Actions approved"]["value"] == 50
+        g = lineage_store.get(k["Restored"]["figure_id"])
+        assert any(n["kind"] == "table" and n["label"] == "incidents" for n in g["nodes"])
+    asyncio.run(go())

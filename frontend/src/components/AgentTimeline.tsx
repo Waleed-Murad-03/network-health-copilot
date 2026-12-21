@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import type { AgentRun, AgentStep } from "../lib/types";
 import { Fig } from "./Fig";
 import ApprovalCard from "./ApprovalCard";
+import BeforeAfter from "./BeforeAfter";
 
 const NAMES = ["Detect", "Analyse", "Diagnose", "Recommend", "Orchestrate", "Restore & learn"];
 const SOURCE: Record<string, string> = { llm: "AI wording · numbers verified", template: "Template wording", rules: "Rules + AI choice" };
@@ -28,7 +29,7 @@ function StepBody({ s }: { s: AgentStep }) {
           {s.tools.map((t, i) => <span key={i} className="rounded-md border border-white/15 bg-deep/60 px-2 py-0.5 font-mono text-[10.5px] text-mist/80">{t.name}()</span>)}
         </div>
       )}
-      {!!s.figures?.length && (
+      {!!s.figures?.length && s.step !== "Restore & learn" && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {s.figures.filter((f) => f.key !== "diagnosis_confidence").map((f) => (
             <span key={f.figure_id} className="rounded-md bg-white/5 px-2 py-0.5 text-[11px] text-mist/80">{f.label}: <b className="text-white"><Fig id={f.figure_id} value={f.value} unit={f.unit} decimals={f.decimals} /></b></span>
@@ -66,10 +67,10 @@ export default function AgentTimeline({ run, selected, onRun }: { run: AgentRun 
                   <span className={`grid h-6 w-6 place-items-center rounded-full text-xs font-bold ${state === "done" ? "bg-green text-deep" : state === "running" ? "animate-pulse bg-green/30 text-green" : "bg-white/10 text-mist/60"}`}>{state === "done" ? "✓" : i + 1}</span>
                   <h3 className="text-sm text-white">{name}</h3>
                   {state === "running" && <span className="text-xs text-green">working…</span>}
-                  {state === "pending" && i >= 5 && <span className="text-[11px] text-mist/50">next build</span>}
                 </div>
                 {s?.status === "done" && <StepBody s={s} />}
                 {s?.status === "running" && s.text && <p className="mt-1 text-sm text-mist">{s.text}</p>}
+                {i === 5 && s && s.extra?.outcome !== "no_change" && run && <BeforeAfter s={s} dt={run.dt_id} />}
                 {i === 4 && !!run?.actions?.length && (
                   <div className="mt-3 space-y-2">
                     {run.actions.map((a) => <ApprovalCard key={a.id} a={a} canDecide={run.status === "awaiting_approval"} />)}

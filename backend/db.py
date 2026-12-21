@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS lineage (
   figure_id TEXT PRIMARY KEY, label TEXT, value REAL, unit TEXT,
   chain TEXT NOT NULL, created_at TEXT NOT NULL            -- chain = JSON list of nodes
 );
+CREATE TABLE IF NOT EXISTS lessons (
+  id INTEGER PRIMARY KEY, incident_id INTEGER, dt_id TEXT NOT NULL, cause TEXT NOT NULL,
+  action_kinds TEXT NOT NULL, before TEXT, after TEXT, restored INTEGER NOT NULL, created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS mailbox (
   id INTEGER PRIMARY KEY, ts TEXT NOT NULL, to_crew TEXT, subject TEXT,
   body TEXT, work_order_id TEXT, delivered_via TEXT         -- activepieces | mailbox
@@ -122,7 +126,7 @@ def seed(reset: bool = True, keep_logs: bool = False) -> None:
         if reset:
             tables = ["homes", "chargers", "transformers", "weather", "readings"]
             if not keep_logs:
-                tables += ["incidents", "actions", "audit_log", "lineage", "mailbox"]
+                tables += ["incidents", "actions", "audit_log", "lineage", "mailbox", "lessons"]
             for t in tables:
                 con.execute(f"DELETE FROM {t}")
         for (i, name, area, kind, lat, lng, kva, km, r, n_homes, n_chg) in TRANSFORMERS:

@@ -13,3 +13,5 @@ DB_PATH = os.getenv("DB_PATH", str(ROOT / "backend" / "network_health.db"))
 TICK_SECONDS = float(os.getenv("TICK_SECONDS", "1.0"))
 AGENT_AUTORUN = os.getenv("AGENT_AUTORUN", "1") == "1"       # run the agent automatically when a transformer goes into alarm
 AGENT_STEP_PAUSE = float(os.getenv("AGENT_STEP_PAUSE", "0.7"))  # seconds between steps so the UI reveals them one by one
+
+RESTORE_SECONDS = float(os.getenv("RESTORE_SECONDS", "10"))  # how long Restore watches the transformer settle after a fix

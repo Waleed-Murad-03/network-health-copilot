@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from lineage import store as lineage_store
 
 from runtime import runtime
+import kpis
 from agent.runner import DecisionError
 
 
@@ -113,6 +114,8 @@ async def reset():
     if runtime.agent.abort():
         await asyncio.sleep(0.05)
     runtime.sim.reset()
+    runtime.history.clear()
+    runtime.markers.clear()
     await runtime.audit("human", "scenario_reset", detail="Simulator returned to the healthy baseline")
     await runtime.push_state(settled=True)
     return {"ok": True}
@@ -149,6 +152,16 @@ async def reject(action_id: int, body: Reject | None = None):
         return await runtime.agent.decide(action_id, "reject", (body.reason if body else None) or None)
     except DecisionError as e:
         raise HTTPException(e.status, e.msg)
+
+
+@app.get("/api/history/{dt_id}")
+async def history(dt_id: str):
+    return runtime.history_for(dt_id)
+
+
+@app.get("/api/kpis")
+async def get_kpis():
+    return kpis.compute(lineage_store)
 
 
 @app.get("/api/agent/latest")

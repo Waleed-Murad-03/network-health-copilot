@@ -127,3 +127,23 @@ def simulate_action(ctx: Ctx, dt_id: str, key: str, actions: list[tuple[str, dic
         figs.append(_fig(ctx, t, fid))
         data_before[metric], data_after[metric] = b, a
     return _done(ctx, t, {"dt_id": dt_id, "actions": [{"kind": k, **p} for k, p in actions]}, {"before": data_before, "after": data_after}, figs)
+
+
+def verify_outcome(ctx: Ctx, dt_id: str, before: dict) -> dict:
+    """After the approved actions were applied: read the settled state and compare it with the state recorded at Detect."""
+    live = ctx.sim.state(dt_id)
+    ctx.store.register_state(live)                       # makes sure the live input figures exist for the lineage graph
+    after = ctx.sim.state(dt_id, settled=True)
+    t = "verify_outcome"
+    figs, b_out, a_out = [], {}, {}
+    for metric, src, label, unit in _PRED:
+        b = before[metric]
+        a = after["top_oil_target_c"] if metric == "top_oil_c" else after[metric]
+        bf = ctx.store.register_custom(dt_id, f"before_{metric}", f"{label} before the fix", unit, b, tables=("homes", "chargers", "transformers"),
+                                       extra_detail={})
+        af = ctx.store.register_derived(dt_id, f"after_{metric}", f"{label} after the fix", unit, a, "settled_state",
+                                        [f"{dt_id}:{src}"], "simulator state once the temperature has settled, read after the actions were applied")
+        figs += [_fig(ctx, t, bf), _fig(ctx, t, af)]
+        b_out[metric], a_out[metric] = b, a
+    data = {"before": b_out, "after": a_out, "status_after": after["status"]}
+    return _done(ctx, t, {"dt_id": dt_id}, data, figs)
