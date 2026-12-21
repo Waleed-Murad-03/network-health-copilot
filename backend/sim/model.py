@@ -5,6 +5,8 @@ Thermal model: simplified IEEE C57.91 (top-oil rise and hot-spot gradient).
 """
 import math
 
+from lineage import traced
+
 PHASES = ("L1", "L2", "L3")
 
 # Limits the agent watches
@@ -37,18 +39,21 @@ def ev_hour_factor(hour: int) -> float:
     return 1.0 if 18 <= hour <= 22 else 0.25
 
 
+@traced()
 def home_kw(peak_kw: float, hour: int, temp_c: float) -> float:
     """Simultaneous kW of one home: peak x diversity x time of day x cooling load above 30 C."""
     cooling = 1.0 + 0.02 * max(0.0, temp_c - 30.0)
     return peak_kw * HOME_DIVERSITY * home_hour_factor(hour) * cooling
 
 
+@traced()
 def charger_kw(kw: float, active: bool, staggered: bool, hour: int) -> float:
     if not active:
         return 0.0
     return kw * ev_hour_factor(hour) * (STAGGER_FACTOR if staggered else 1.0)
 
 
+@traced(reads=("homes", "chargers", "weather"), uses=("home_kw", "charger_kw"))
 def phase_loads(homes: list[dict], chargers: list[dict], hour: int, temp_c: float) -> dict[str, float]:
     """kW on each phase. homes: {phase, peak_kw}; chargers: {phase, kw, active, staggered}."""
     loads = {p: 0.0 for p in PHASES}
@@ -59,18 +64,21 @@ def phase_loads(homes: list[dict], chargers: list[dict], hour: int, temp_c: floa
     return loads
 
 
+@traced(reads=("transformers",), uses=("phase_loads",))
 def loading_pct(loads: dict[str, float], rating_kva: float) -> float:
     """Thermal loading follows the busiest phase: 3 x worst phase kVA / rating."""
     worst_kva = max(loads.values()) / POWER_FACTOR
     return 3.0 * worst_kva / rating_kva * 100.0
 
 
+@traced(uses=("phase_loads",))
 def imbalance_pct(loads: dict[str, float]) -> float:
     """How far the busiest phase is above the three-phase average."""
     avg = sum(loads.values()) / 3.0
     return 0.0 if avg <= 0 else (max(loads.values()) - avg) / avg * 100.0
 
 
+@traced(reads=("weather",), uses=("loading_pct",))
 def top_oil_steady_c(loading: float, ambient_c: float) -> float:
     """Steady-state top-oil temperature for a given loading (%)."""
     k = loading / 100.0
@@ -78,21 +86,25 @@ def top_oil_steady_c(loading: float, ambient_c: float) -> float:
     return ambient_c + rise
 
 
+@traced(uses=("top_oil_steady_c",))
 def step_temperature(current_c: float, target_c: float, dt_s: float, tau_s: float = 20.0) -> float:
     """First-order lag toward the steady value (tau is short so the demo is watchable)."""
     return target_c + (current_c - target_c) * math.exp(-dt_s / tau_s)
 
 
+@traced(uses=("step_temperature", "loading_pct"))
 def hot_spot_c(top_oil_c: float, loading: float) -> float:
     k = loading / 100.0
     return top_oil_c + HOT_SPOT_GRADIENT_K * k ** (2 * HOT_SPOT_EXPONENT_M)
 
 
+@traced(uses=("hot_spot_c",))
 def ageing_factor(hot_spot: float) -> float:
     """Insulation ageing relative to normal (1.0 at a 110 C hot spot), IEEE C57.91."""
     return math.exp(15000.0 / 383.0 - 15000.0 / (hot_spot + 273.0))
 
 
+@traced(reads=("transformers", "homes", "chargers"), uses=("home_kw", "charger_kw", "loading_pct"))
 def end_feeder_voltage(loads_by_pos: dict[str, list[tuple[float, float]]], tap_pct: float,
                        loading: float, feeder_km: float, r_ohm_km: float, nominal_v: float = 230.0) -> dict[str, float]:
     """Voltage at the far end of the feeder, per phase.

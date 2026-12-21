@@ -4,6 +4,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 import config
+from fastapi import HTTPException
+from lineage import store as lineage_store
 
 app = FastAPI(title="Network Health Copilot")
 app.add_middleware(
@@ -32,3 +34,16 @@ async def health():
         "ollama_model": config.OLLAMA_MODEL,
         "activepieces": "up" if await _reachable("http://localhost:8080") else "down",
     }
+
+
+@app.get("/api/lineage")
+async def lineage_list():
+    return sorted(lineage_store.figures)
+
+
+@app.get("/api/lineage/{figure_id}")
+async def lineage_get(figure_id: str):
+    g = lineage_store.get(figure_id)
+    if g is None:
+        raise HTTPException(404, f"No lineage recorded for {figure_id}")
+    return g
