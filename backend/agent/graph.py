@@ -20,7 +20,7 @@ import db
 from agent import planner as P
 from agent import tools as T
 from agent.llm import OllamaClient
-from agent.validate import invented_numbers
+from agent.validate import contradicts, invented_numbers
 from lineage import LineageStore
 from sim import model as m
 from sim.engine import Simulator
@@ -94,7 +94,7 @@ class NetworkAgent:
         self.notify = notify
 
     # ---------- LLM with guard rail ----------
-    async def narrate(self, step: str, task: str, facts: dict, template: str) -> tuple[str, str]:
+    async def narrate(self, step: str, task: str, facts: dict, template: str, breached: set | None = None) -> tuple[str, str]:
         """Return (text, source). source = 'llm' if the model's wording passed the number check, else 'template'."""
         if not await self.llm.available():
             await self.audit("llm", "llm_skipped", step, "Ollama not reachable; using template wording")
@@ -110,6 +110,10 @@ class NetworkAgent:
                 return template, "template"
             ms = int((time.monotonic() - t0) * 1000)
             bad = invented_numbers(text, facts)
+            wrong = contradicts(text, breached) if breached is not None and not bad else None
+            if wrong:
+                await self.audit("llm", "llm_rejected", step, f"{self.llm.model}, prompt {digest}, {ms} ms, wording contradicts the measurements: \"{wrong[:90]}\"")
+                continue
             if text and not bad:
                 await self.audit("llm", "llm_call", step, f"{self.llm.model}, prompt {digest}, {ms} ms, numbers verified")
                 return text, "llm"
@@ -127,7 +131,7 @@ class NetworkAgent:
         for c in ctx.calls:
             await self.audit("agent", "tool_call", name, f"{c['name']}({json.dumps(c['args'])})")
         if out.get("task"):
-            text, source = await self.narrate(name, out["task"], out["narrate_facts"], out["template"])
+            text, source = await self.narrate(name, out["task"], out["narrate_facts"], out["template"], out.get("breached"))
         else:
             text, source = out["template"], out.get("source_override", "rules")
         figs, seen = [], set()
@@ -162,9 +166,12 @@ class NetworkAgent:
             body = "; ".join(b[1] for b in br) if br else "all readings are inside their limits"
             tpl = f"{f['name']} ({dt}) needs attention: {body}. Outdoor temperature is {f['outdoor_temp_c']} °C."
             sb = self.sim.state(dt, settled=True)
+            nf = {**f, "breaches": [b[1] for b in br]}
+            if f["min_voltage_v"] < m.VOLTAGE_FLOOR_V:
+                nf["voltage_shortfall_v"] = round(m.VOLTAGE_FLOOR_V - f["min_voltage_v"], 1)
             before = {"loading_pct": sb["loading_pct"], "top_oil_c": sb["top_oil_target_c"], "imbalance_pct": sb["imbalance_pct"], "min_voltage_v": sb["min_voltage_v"]}
-            return {"results": r, "facts": {**f, "before_settled": before}, "narrate_facts": {**f, "breaches": [b[1] for b in br]},
-                    "task": "Write two plain sentences: which transformer has a problem, which limits are breached and by how much.",
+            return {"results": r, "facts": {**f, "before_settled": before, "breaches_list": [b[0] for b in br]}, "narrate_facts": nf, "breached": {b[0] for b in br},
+                    "task": "Write two plain sentences: which transformer has a problem, which limits are breached and by how much. Only the items listed in 'breaches' are breached.",
                     "template": tpl, "extra": {"breaches": [b[0] for b in br]}}
         return await self.run_step(state, 0, work)
 
@@ -183,8 +190,13 @@ class NetworkAgent:
             if f0["min_voltage_v"] < m.VOLTAGE_FLOOR_V:
                 parts.append(f"The lowest end-of-feeder voltage is {f['min_voltage_v']} V, {f['shortfall_v']} V under the {f['floor_v']:g} V floor. "
                              f"Loading is only {f['loading_pct']}%, the tap is at {f['tap_pct']}% and {f['new_homes']} new houses sit on a {f['feeder_km']} km feeder.")
-            return {"results": r, "facts": f, "narrate_facts": {k: v for k, v in f.items() if k != "name"},
-                    "task": "Write two or three plain sentences explaining what the measurements show about WHY the limit is breached (not what to do).",
+            br = set(f0.get("breaches_list", []))
+            nfa = {k: v for k, v in f.items() if k != "name"}
+            nfa["breached_limits"] = sorted(br)
+            nfa["limits_within_range"] = sorted({"loading", "top_oil", "voltage"} - br)
+            return {"results": r, "facts": f, "narrate_facts": nfa, "breached": br,
+                    "task": "Write two or three plain sentences explaining what the measurements show about WHY the limit is breached (not what to do). "
+                            "Only the limits in breached_limits are breached; the ones in limits_within_range are fine and must not be called a problem. Never say a breached limit is fine.",
                     "template": " ".join(parts), "extra": {}}
         return await self.run_step(state, 1, work)
 
@@ -208,7 +220,7 @@ class NetworkAgent:
             if await self.llm.available():
                 prompt = ("Candidate causes (ranked by rules): " + json.dumps([{"id": c["id"], "title": CAUSES[c["id"]], "score": c["score"]} for c in cands])
                           + "\nFacts: " + json.dumps({k: v for k, v in f.items() if k != "name"}, default=str)
-                          + '\nPick the most likely cause id and explain in one or two plain sentences, using only numbers from the facts. Reply as JSON: {"cause": "<id>", "explanation": "<text>"}')
+                          + '\nPick the most likely cause id and explain in one or two plain sentences, using only numbers from the facts (loading_pct is how full the transformer is against its rating, not load growth). Reply as JSON: {"cause": "<id>", "explanation": "<text>"}')
                 try:
                     t0 = time.monotonic()
                     raw = await self.llm.chat(SYSTEM, prompt, json_mode=True, max_tokens=300)
@@ -291,9 +303,11 @@ class NetworkAgent:
             titles = [sp["title"] for sp in specs]
             tail = f" Together they should bring loading to {plan_after['loading_pct']}% and top-oil to {plan_after['top_oil_c']} °C." if plan_after else (f" {specs[0]['impact']}." if specs else "")
             tpl = f"I recommend {len(specs)} action{'s' if len(specs) != 1 else ''}: " + "; ".join(titles) + "." + tail
-            facts = {"actions": [{"title": sp["title"], "impact": sp["impact"]} for sp in specs], "plan_after": plan_after}
+            facts = {"actions": [{"title": sp["title"], "expected_changes": [{"metric": v["label"], "from": v["before"], "to": v["after"], "unit": v["unit"]}
+                                                                            for v in sp.get("predicted", {}).values()]} for sp in specs],
+                     "whole_plan_result": plan_after}
             return {"results": results, "facts": {"action_ids": ids}, "narrate_facts": facts, "template": tpl, "extra": {"action_ids": ids},
-                    "task": "Write two plain sentences summarising the recommended plan and what it should achieve. Mention that nothing happens until the engineer approves."}
+                    "task": "Write two plain sentences summarising the recommended plan and what it should achieve. Describe each expected change as going 'from' its value 'to' its new value, exactly as given in expected_changes. Mention that nothing happens until the engineer approves."}
         return await self.run_step(state, 3, work)
 
     # ---------- Orchestrate: wait for a human, then apply what was approved ----------
@@ -400,7 +414,15 @@ class NetworkAgent:
             P.save_lesson(inc, dt, cause, [a["kind"] for a in applied], d["before"], d["after"], restored)
             n_ok, n = P.lesson_stats(cause, applied[0]["kind"])
             b, a = d["before"], d["after"]
-            if restored:
+            volt = cause == "tap_not_adjusted"
+            metrics = ["min_voltage_v"] if volt else ["loading_pct", "top_oil_c", "imbalance_pct"]
+            if volt:
+                b, a = {"min_voltage_v": b["min_voltage_v"]}, {"min_voltage_v": a["min_voltage_v"]}
+            if volt and restored:
+                tpl = f"Restored. The lowest end-of-feeder voltage went from {b['min_voltage_v']} V to {a['min_voltage_v']} V, above the {m.VOLTAGE_FLOOR_V:g} V floor."
+            elif volt:
+                tpl = f"Not yet restored: the lowest end-of-feeder voltage is {a['min_voltage_v']} V against the {m.VOLTAGE_FLOOR_V:g} V floor. The case stays open for the duty engineer."
+            elif restored:
                 tpl = (f"Restored. Loading went from {b['loading_pct']}% to {a['loading_pct']}%, top-oil from {b['top_oil_c']} °C to {a['top_oil_c']} °C, "
                        f"phase imbalance from {b['imbalance_pct']}% to {a['imbalance_pct']}%.")
             else:
@@ -411,7 +433,7 @@ class NetworkAgent:
             await self.audit("agent", "lesson_saved", "Restore & learn", f"{cause}: {', '.join(a['kind'] for a in applied)} -> {'restored' if restored else 'not restored'}")
             facts = {"before": b, "after": a, "restored": restored, "times_tried": n, "times_restored": n_ok}
             return {"results": [r], "facts": {}, "narrate_facts": facts, "template": tpl,
-                    "extra": {"outcome": "restored" if restored else "not_restored", "applied": len(applied), "before": b, "after": a, "times_tried": n, "times_restored": n_ok},
+                    "extra": {"outcome": "restored" if restored else "not_restored", "applied": len(applied), "metrics": metrics, "before": b, "after": a, "times_tried": n, "times_restored": n_ok},
                     "task": "Write two plain sentences: whether the transformer is restored, the before and after numbers, and that the outcome was saved as a lesson for next time."}
         return await self.run_step(state, 5, work)
 

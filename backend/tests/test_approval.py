@@ -366,3 +366,19 @@ def test_webhook_receives_work_order_when_activepieces_is_up(env, monkeypatch):
     assert len(got) == 1 and got[0]["work_order_id"].startswith("WO-") and got[0]["dt_id"] == "DT-08"
     assert AP.list_messages()[0]["delivered_via"] == "activepieces"
     assert any(e[0] == "activepieces" and e[1] == "notification_sent" for e in rt.audits)
+
+
+def test_scenario2_restore_talks_about_voltage_only(env):
+    sim, rt, runner = env
+    async def go():
+        dt = scenario(sim, 2)
+        task = asyncio.create_task(runner.run(dt)); await awaiting(runner)
+        await runner.decide(pending(runner)[0]["id"], "approve")
+        await task
+        r = last_step(runner, "Restore & learn")
+        assert r["extra"]["outcome"] == "restored" and r["extra"]["metrics"] == ["min_voltage_v"]
+        assert "V floor" in r["text"] and "Loading" not in r["text"] and "top-oil" not in r["text"].lower()
+        assert r["extra"]["before"]["min_voltage_v"] < 216 <= r["extra"]["after"]["min_voltage_v"]
+        wo = AP.list_messages()[0]
+        assert wo["work_order_id"] == "WO-001-1" and "tap" in wo["subject"].lower()
+    asyncio.run(go())

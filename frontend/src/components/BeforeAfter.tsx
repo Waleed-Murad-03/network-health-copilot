@@ -49,14 +49,18 @@ export default function BeforeAfter({ s, dt }: { s: AgentStep; dt: string }) {
   }, [dt]);
 
   const fig = (key: string) => s.figures?.find((f) => f.key === key);
-  const rows: [string, string][] = [["loading_pct", "Loading"], ["top_oil_c", "Top-oil"], ["imbalance_pct", "Imbalance"], ["min_voltage_v", "End voltage"]];
+  const volt = (s.extra?.metrics as string[] | undefined)?.[0] === "min_voltage_v";
+  const all: [string, string][] = [["loading_pct", "Loading"], ["top_oil_c", "Top-oil"], ["imbalance_pct", "Imbalance"], ["min_voltage_v", "End voltage"]];
+  const rows = volt ? all.filter(([k]) => k === "min_voltage_v") : all.filter(([k]) => k !== "min_voltage_v" || !s.extra?.metrics).slice(0, 4);
   return (
     <div className="mt-3 rounded-xl border border-white/10 bg-deep/50 p-3">
       <div className="grid gap-4 md:grid-cols-2">
-        <MiniChart h={h} k="loading_pct" label="Transformer loading" unit="%" limit={100} limitLabel="100% limit" />
-        <MiniChart h={h} k="top_oil_c" label="Top-oil temperature" unit="°C" limit={85} limitLabel="85 °C alarm" />
+        {volt ? <MiniChart h={h} k="min_voltage_v" label="Lowest end-of-feeder voltage" unit="V" limit={216} limitLabel="216 V floor" /> : <>
+          <MiniChart h={h} k="loading_pct" label="Transformer loading" unit="%" limit={100} limitLabel="100% limit" />
+          <MiniChart h={h} k="top_oil_c" label="Top-oil temperature" unit="°C" limit={85} limitLabel="85 °C alarm" />
+        </>}
       </div>
-      {s.status === "done" && fig("after_loading_pct") && (
+      {s.status === "done" && fig(volt ? "after_min_voltage_v" : "after_loading_pct") && (
         <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
           {rows.map(([k, label]) => {
             const b = fig(`before_${k}`), a = fig(`after_${k}`);

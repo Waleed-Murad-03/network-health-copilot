@@ -34,3 +34,22 @@ def invented_numbers(text: str, facts) -> list[str]:
         if not any(abs(abs(val) - abs(a)) <= tol for a in allowed):
             bad.append(tok)
     return bad
+
+
+_DENY = re.compile(r"not (been )?breached|within (the |its )?(acceptable|safe|normal)?\s*(limits?|bounds|range)|no breach|is fine|not a problem|remains? acceptable|acceptable bounds", re.I)
+_TOPOIL_ALARM = re.compile(r"(top.?oil|oil temperature|temperature).*(tripped|exceed|breach)|tripped", re.I)
+
+
+def contradicts(text: str, breached: set[str]) -> str | None:
+    """Catch the one thing the number check cannot: wording that says a breached limit is fine (or a healthy one tripped).
+
+    breached uses the names 'loading', 'top_oil', 'voltage'. Returns the offending sentence or None."""
+    for sent in re.split(r"(?<=[.!?])\s+", text or ""):
+        low = sent.lower()
+        if "voltage" in breached and ("voltage" in low or "floor" in low) and _DENY.search(low):
+            return sent
+        if "loading" in breached and "loading" in low and _DENY.search(low):
+            return sent
+        if not breached and "tripped" in low:
+            return sent
+    return None

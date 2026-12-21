@@ -127,3 +127,11 @@ def test_llm_cannot_pick_unknown_cause(env):
     llm = FakeLLM(text=None, diag=json.dumps({"cause": "aliens", "explanation": "Aliens."}))
     out, _, _ = run_agent(sim, store, llm, "DT-08")
     assert out["steps"][2]["extra"]["cause_id"] == "ev_phase_bunching"
+
+
+def test_contradiction_guard_catches_wrong_semantics():
+    from agent.validate import contradicts
+    bad = "The voltage floor limit of 216 volts is not breached since the minimum voltage remains within acceptable bounds."
+    assert contradicts(bad, {"voltage"})
+    assert contradicts("The transformer has tripped an alarm.", set())
+    assert not contradicts("The lowest voltage is 212.1 V, under the 216 V floor. Loading is only 25.4%, well within limits.", {"voltage"})
