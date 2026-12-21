@@ -24,6 +24,7 @@ class FakeRT:
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "t.db"))
     monkeypatch.setattr(config, "AGENT_STEP_PAUSE", 0)
+    monkeypatch.setattr(config, "BEAT_PAUSE", 0)
     monkeypatch.setattr(config, "RESTORE_SECONDS", 0)
     sim = Simulator(); sim.reset()
     rt = FakeRT(sim)

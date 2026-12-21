@@ -15,3 +15,4 @@ AGENT_AUTORUN = os.getenv("AGENT_AUTORUN", "1") == "1"       # run the agent aut
 AGENT_STEP_PAUSE = float(os.getenv("AGENT_STEP_PAUSE", "0.7"))  # seconds between steps so the UI reveals them one by one
 
 RESTORE_SECONDS = float(os.getenv("RESTORE_SECONDS", "10"))  # how long Restore watches the transformer settle after a fix
+BEAT_PAUSE = float(os.getenv("BEAT_PAUSE", "0.4"))  # seconds between live narration lines so a person can read them

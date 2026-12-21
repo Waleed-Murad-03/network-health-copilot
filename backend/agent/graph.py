@@ -32,6 +32,15 @@ SYSTEM = ("You are the Network Health agent for a power distribution utility, ta
           "Use ONLY numbers that appear in the JSON facts. Never calculate or invent a number. "
           "Plain language, no markdown, no bullet points, no step numbers.")
 
+HEADLINES = [
+    "Detect: checking the live readings against the safe limits.",
+    "Analyse: working out why a limit is breached.",
+    "Diagnose: scoring the possible causes with simple rules.",
+    "Recommend: testing fixes on a copy of the city before anything changes.",
+    "Orchestrate: waiting for a person to approve or reject.",
+    "Restore & learn: checking the result and saving a lesson.",
+]
+
 CAUSES = {
     "ev_phase_bunching": "Evening EV charging bunched on one phase",
     "tap_not_adjusted": "Transformer tap never adjusted after the load grew",
@@ -93,45 +102,66 @@ class NetworkAgent:
         self.mark = mark or (lambda dt, label: None)
         self.notify = notify
 
+    # ---------- live narration ----------
+    async def beat(self, state: S, idx: int, actor: str, text: str, spotlight: dict | None = None) -> None:
+        """Tell the screen, in one plain sentence, what is happening right now and who is doing it."""
+        await self.emit({"type": "agent_beat", "run_id": state["run_id"], "dt_id": state["dt_id"], "index": idx, "step": STEPS[idx],
+                         "actor": actor, "text": text, "spotlight": spotlight})
+
     # ---------- LLM with guard rail ----------
-    async def narrate(self, step: str, task: str, facts: dict, template: str, breached: set | None = None) -> tuple[str, str]:
+    async def narrate(self, step: str, task: str, facts: dict, template: str, breached: set | None = None, bt=None) -> tuple[str, str]:
         """Return (text, source). source = 'llm' if the model's wording passed the number check, else 'template'."""
+        say = bt or (lambda actor, text: asyncio.sleep(0))
         if not await self.llm.available():
             await self.audit("llm", "llm_skipped", step, "Ollama not reachable; using template wording")
+            await say("system", "The AI (Ollama) is not running, so the safe pre-written sentence is used.")
             return template, "template"
         prompt = f"Facts (JSON):\n{json.dumps(facts, default=str)}\n\nTask: {task}"
         digest = hashlib.sha1(prompt.encode()).hexdigest()[:8]
         for attempt in (1, 2):
             t0 = time.monotonic()
+            await say("ai", f"The AI ({self.llm.model}) is writing the explanation. This can take up to about 30 seconds.")
             try:
                 text = await self.llm.chat(SYSTEM, prompt)
             except Exception as e:
                 await self.audit("llm", "llm_error", step, f"{self.llm.model}: {e!r}; using template")
+                await say("system", "The AI call failed, so the safe pre-written sentence is used.")
                 return template, "template"
             ms = int((time.monotonic() - t0) * 1000)
             bad = invented_numbers(text, facts)
             wrong = contradicts(text, breached) if breached is not None and not bad else None
             if wrong:
                 await self.audit("llm", "llm_rejected", step, f"{self.llm.model}, prompt {digest}, {ms} ms, wording contradicts the measurements: \"{wrong[:90]}\"")
+                await say("guard", "Checked the AI sentence: its meaning contradicted the measurements, so it was rejected." + (" Asking once more." if attempt == 1 else ""))
                 continue
             if text and not bad:
                 await self.audit("llm", "llm_call", step, f"{self.llm.model}, prompt {digest}, {ms} ms, numbers verified")
+                await say("guard", "Checked the AI sentence: every number in it exists in the tool results, and the meaning matches.")
                 return text, "llm"
             await self.audit("llm", "llm_rejected", step, f"{self.llm.model}, prompt {digest}, {ms} ms, numbers not in tool results: {bad or 'empty reply'}")
+            await say("guard", "Checked the AI sentence: it used a number that is not in the data, so it was rejected." + (" Asking once more." if attempt == 1 else ""))
             prompt += f"\n\nYour last answer used numbers that are not in the facts ({', '.join(bad)}). Rewrite using only numbers from the facts."
+        await say("system", "Using the safe pre-written sentence instead.")
         return template, "template"
 
     # ---------- shared step plumbing ----------
     async def run_step(self, state: S, idx: int, work) -> dict:
         name = STEPS[idx]
-        await self.emit({"type": "agent_step", "run_id": state["run_id"], "dt_id": state["dt_id"], "index": idx, "step": name, "status": "running"})
+        await self.emit({"type": "agent_step", "run_id": state["run_id"], "dt_id": state["dt_id"], "index": idx, "step": name, "status": "running",
+                         "headline": HEADLINES[idx]})
         await self.audit("agent", "step_started", name, f"{state['dt_id']}")
         ctx = T.Ctx(self.sim, self.store, name)
         out = await work(ctx, state)    # {results, facts, task, template, extra, figures?}
         for c in ctx.calls:
             await self.audit("agent", "tool_call", name, f"{c['name']}({json.dumps(c['args'])})")
+        for b in ctx.beats:             # what the tools and rules found, one plain line at a time
+            await self.beat(state, idx, b["actor"], b["text"], b["spotlight"])
+            await asyncio.sleep(config.BEAT_PAUSE)
+
+        async def bt(actor, text):
+            await self.beat(state, idx, actor, text, {"dt_id": state["dt_id"], "kind": "tower"})
         if out.get("task"):
-            text, source = await self.narrate(name, out["task"], out["narrate_facts"], out["template"], out.get("breached"))
+            text, source = await self.narrate(name, out["task"], out["narrate_facts"], out["template"], out.get("breached"), bt)
         else:
             text, source = out["template"], out.get("source_override", "rules")
         figs, seen = [], set()
@@ -143,7 +173,7 @@ class NetworkAgent:
             if f["figure_id"] not in seen:
                 seen.add(f["figure_id"]); figs.append(f)
         rec = {"run_id": state["run_id"], "dt_id": state["dt_id"], "index": idx, "step": name, "status": "done", "text": text,
-               "source": source, "tools": ctx.calls, "figures": figs, "extra": out.get("extra", {})}
+               "source": source, "tools": ctx.calls, "figures": figs, "extra": out.get("extra", {}), "headline": HEADLINES[idx]}
         await self.audit("agent", "step_done", name, text)
         await self.emit({"type": "agent_step", **rec})
         await asyncio.sleep(config.AGENT_STEP_PAUSE)
@@ -163,6 +193,13 @@ class NetworkAgent:
                 br.append(("top_oil", f"top-oil temperature is {f['top_oil_c']} °C against the {m.TOP_OIL_ALARM_C:g} °C alarm"))
             if f["min_voltage_v"] < m.VOLTAGE_FLOOR_V:
                 br.append(("voltage", f"the lowest end-of-feeder voltage is {f['min_voltage_v']} V against the {m.VOLTAGE_FLOOR_V:g} V floor"))
+            tower = {"dt_id": dt, "kind": "tower"}
+            ctx.say("simulator", f"Read the live readings of {f['name']} ({dt}): loading {f['loading_pct']}%, top-oil {f['top_oil_c']} °C, "
+                                 f"lowest end-of-feeder voltage {f['min_voltage_v']} V, outdoor {f['outdoor_temp_c']} °C.", tower)
+            for _k, why in br:
+                ctx.say("rules", f"The rules noticed that {why}.", tower)
+            if not br:
+                ctx.say("rules", "The rules checked every limit: all readings are inside their limits.", tower)
             body = "; ".join(b[1] for b in br) if br else "all readings are inside their limits"
             tpl = f"{f['name']} ({dt}) needs attention: {body}. Outdoor temperature is {f['outdoor_temp_c']} °C."
             sb = self.sim.state(dt, settled=True)
@@ -190,6 +227,13 @@ class NetworkAgent:
             if f0["min_voltage_v"] < m.VOLTAGE_FLOOR_V:
                 parts.append(f"The lowest end-of-feeder voltage is {f['min_voltage_v']} V, {f['shortfall_v']} V under the {f['floor_v']:g} V floor. "
                              f"Loading is only {f['loading_pct']}%, the tap is at {f['tap_pct']}% and {f['new_homes']} new houses sit on a {f['feeder_km']} km feeder.")
+            ctx.say("tool", "Read the load on each of the three phases, the thermal model and the voltage along the feeder.", {"dt_id": dt, "kind": "tower"})
+            if f0["min_voltage_v"] >= m.VOLTAGE_FLOOR_V:
+                ctx.say("rules", f"{f['busiest_phase']} carries {f['busiest_phase_share_pct']}% of the load and holds {f['busiest_phase_charger_share_pct']}% of the EV chargers; "
+                                 f"phase imbalance is {f['imbalance_pct']}%.", {"dt_id": dt, "kind": "phase", "ref": f["busiest_phase"]})
+            else:
+                ctx.say("rules", f"{f['new_homes']} new houses sit on a {f['feeder_km']} km feeder, the tap is at {f['tap_pct']}% and loading is only {f['loading_pct']}%.",
+                        {"dt_id": dt, "kind": "homes"})
             br = set(f0.get("breaches_list", []))
             nfa = {k: v for k, v in f.items() if k != "name"}
             nfa["breached_limits"] = sorted(br)
@@ -210,6 +254,8 @@ class NetworkAgent:
                 cands = [{"id": "general_overload", "score": 0.3}]
             top = cands[0]
             ids = [c["id"] for c in cands]
+            await self.beat(st, 2, "rules", f"Scored {len(cands)} possible cause{'s' if len(cands) != 1 else ''} with simple rules. Top candidate: {CAUSES[top['id']]} at {round(top['score'] * 100)}%.",
+                            {"dt_id": dt, "kind": "cause", "ref": top["id"]})
             tpl = {
                 "ev_phase_bunching": f"Most chargers sit on {f.get('busiest_phase')}: {f.get('busiest_phase_charger_share_pct')}% of them, so that phase carries {f.get('busiest_phase_share_pct')}% of the load and the imbalance is {f.get('imbalance_pct')}%. It is {f.get('hour')}:00, inside the evening charging peak.",
                 "tap_not_adjusted": f"{f.get('new_homes')} new houses were connected on a {f.get('feeder_km')} km feeder while the tap stayed at {f.get('tap_pct')}%, so the far end sits {f.get('shortfall_v')} V under the floor.",
@@ -217,7 +263,10 @@ class NetworkAgent:
                 "general_overload": f"Loading is {f.get('loading_pct')}% of the rating with balanced phases (imbalance {f.get('imbalance_pct')}%), so total demand is above what the transformer can carry.",
             }
             chosen, why, source = top["id"], tpl[top["id"]], "rules"
+            if not await self.llm.available():
+                await self.beat(st, 2, "system", "The AI (Ollama) is not running, so the rules' top candidate is used.")
             if await self.llm.available():
+                await self.beat(st, 2, "ai", f"The AI ({self.llm.model}) is choosing among the ranked causes and explaining why. This can take up to about 30 seconds.")
                 prompt = ("Candidate causes (ranked by rules): " + json.dumps([{"id": c["id"], "title": CAUSES[c["id"]], "score": c["score"]} for c in cands])
                           + "\nFacts: " + json.dumps({k: v for k, v in f.items() if k != "name"}, default=str)
                           + '\nPick the most likely cause id and explain in one or two plain sentences, using only numbers from the facts (loading_pct is how full the transformer is against its rating, not load growth). Reply as JSON: {"cause": "<id>", "explanation": "<text>"}')
@@ -230,10 +279,13 @@ class NetworkAgent:
                     if j.get("cause") in ids and j.get("explanation") and not bad:
                         chosen, why, source = j["cause"], j["explanation"], "llm"
                         await self.audit("llm", "llm_call", "Diagnose", f"{self.llm.model}, {ms} ms, chose {chosen}, numbers verified")
+                        await self.beat(st, 2, "guard", "Checked the AI's answer: it chose one of the ranked causes and every number in its explanation exists in the data.")
                     else:
+                        await self.beat(st, 2, "guard", "Checked the AI's answer: it was rejected (unknown cause or a number not in the data), so the rules' top candidate is used.")
                         await self.audit("llm", "llm_rejected", "Diagnose", f"{self.llm.model}, {ms} ms, cause={j.get('cause')}, bad numbers={bad}; using rules")
                 except Exception as e:
                     await self.audit("llm", "llm_error", "Diagnose", f"{e!r}; using rules")
+                    await self.beat(st, 2, "system", "The AI call failed, so the rules' top candidate is used.")
             score = next(c["score"] for c in cands if c["id"] == chosen)
             evid = {"ev_phase_bunching": ["imbalance_pct", "busiest_phase_charger_share_pct", "loading_pct"],
                     "tap_not_adjusted": ["min_voltage_v", "tap_pct", "new_homes"],
@@ -289,6 +341,10 @@ class NetworkAgent:
                     self._attach_prediction(ctx, dt, f"a{st['run_id']}_{i}", sp, results)
                 else:
                     sp["impact"] = "Expected: no change to the network; a person reviews the capacity."
+            for sp in specs:
+                if sp["kind"] != "escalate_to_engineer":
+                    ctx.say("tool", f"Tested \"{sp['title']}\" on a copy of the city. {sp['impact']}.", {"dt_id": dt, "kind": "ghost"})
+            ctx.say("human", "Nothing is applied yet. Every action waits for your approval.", {"dt_id": dt, "kind": "tower"})
             real = [sp for sp in specs if sp["kind"] != "escalate_to_engineer"]
             plan_after = None
             if len(real) > 1:
@@ -313,12 +369,14 @@ class NetworkAgent:
     # ---------- Orchestrate: wait for a human, then apply what was approved ----------
     async def _orch_event(self, state: S, status: str, text: str, extra: dict | None = None):
         await self.emit({"type": "agent_step", "run_id": state["run_id"], "dt_id": state["dt_id"], "index": 4, "step": "Orchestrate",
-                         "status": status, "text": text, "source": "rules", "tools": [], "figures": [], "extra": extra or {}})
+                         "status": status, "text": text, "source": "rules", "tools": [], "figures": [], "extra": extra or {},
+                         "headline": HEADLINES[4]})
 
     async def orch_start(self, state: S) -> dict:
         n = P.pending_count(state["incident_id"])
         await self.audit("agent", "step_started", "Orchestrate", f"waiting for the engineer: {n} action(s) pending")
         await self._orch_event(state, "running", f"Waiting for your decision on {n} action{'s' if n != 1 else ''}. Nothing changes on the network until you approve.")
+        await self.beat(state, 4, "human", f"Waiting for you: {n} action{'s' if n != 1 else ''} to approve or reject. Nothing changes on the network until you decide.", {"dt_id": state["dt_id"], "kind": "approval"})
         return {}
 
     async def orch_wait(self, state: S) -> dict:
@@ -337,8 +395,10 @@ class NetworkAgent:
                 if wo:
                     wos.append(wo)
                 await self.audit("simulator", "action_applied", "Orchestrate", f"#{a['id']} {a['title']}" + (f" -> work order {wo}" if wo else ""))
+                await self.beat(state, 4, "simulator", f"Applied: {a['title']}.", {"dt_id": dt, "kind": "tower"})
                 if wo and self.notify:
                     via = await self.notify(a, wo)
+                    await self.beat(state, 4, "system", f"Work order {wo} " + ("sent to the crew through Activepieces." if via == "activepieces" else "shown in the Crew mailbox (Activepieces is not running)."))
                     P.set_status(a["id"], "done", extra_meta={"work_order": wo, "notified_via": via})
             elif a["status"] == "rejected" and not a.get("handled"):
                 rejected.append(a)
@@ -371,6 +431,7 @@ class NetworkAgent:
         if P.pending_count(inc) > 0:
             titles = "; ".join(a["title"] for a in P.list_actions(inc) if a["status"] == "pending")
             await self.audit("agent", "replanned", "Orchestrate", f"rejected: {reasons}; alternative: {titles}")
+            await self.beat(state, 4, "agent", f"The transformer is still over its limit, so I prepared an alternative that needs your decision: {titles}.", {"dt_id": dt, "kind": "approval"})
             await self._orch_event(state, "running", f"You rejected: {reasons}. The transformer is still over its limit, so I prepared an alternative that needs your decision: {titles}.")
             return {"round": rnd}
         parts = []
@@ -403,9 +464,11 @@ class NetworkAgent:
             if not applied:
                 text = ("No fix was applied, so there is nothing to verify. The transformer is unchanged and the case stays open for the duty engineer."
                         if self.sim.what_if(dt, [])["status"] == "alarm" else "No fix was needed or applied.")
+                ctx.say("rules", "No fix was applied, so there is nothing to verify.", {"dt_id": dt, "kind": "tower"})
                 P.close_incident(inc, "Escalated", text)
                 return {"results": [], "facts": {}, "template": text, "extra": {"outcome": "no_change", "applied": 0}}
             if config.RESTORE_SECONDS > 0:
+                await self.beat(st, 5, "simulator", f"Waiting {config.RESTORE_SECONDS:g} seconds for the temperature to settle so the before and after are fair.", {"dt_id": dt, "kind": "restore"})
                 await asyncio.sleep(config.RESTORE_SECONDS)       # let the temperature settle so the comparison is fair
             r = T.verify_outcome(ctx, dt, f["before_settled"])
             d = r["data"]
@@ -414,6 +477,7 @@ class NetworkAgent:
             P.save_lesson(inc, dt, cause, [a["kind"] for a in applied], d["before"], d["after"], restored)
             n_ok, n = P.lesson_stats(cause, applied[0]["kind"])
             b, a = d["before"], d["after"]
+            ctx.say("tool", "Read the transformer again after the fix and compared it with the readings from the start.", {"dt_id": dt, "kind": "restore"})
             volt = cause == "tap_not_adjusted"
             metrics = ["min_voltage_v"] if volt else ["loading_pct", "top_oil_c", "imbalance_pct"]
             if volt:
@@ -429,6 +493,12 @@ class NetworkAgent:
                 tpl = (f"Not yet restored: loading is {a['loading_pct']}% and top-oil {a['top_oil_c']} °C after the fix. "
                        "The case stays open for the duty engineer.")
             tpl += f" I saved this as a lesson: {CAUSE_LC.get(cause, cause)} was handled this way {n} time{'s' if n != 1 else ''}, restored {n_ok}."
+            if volt:
+                ctx.say("rules", f"Lowest end-of-feeder voltage went from {b['min_voltage_v']} V to {a['min_voltage_v']} V (floor {m.VOLTAGE_FLOOR_V:g} V).", {"dt_id": dt, "kind": "restore"})
+            else:
+                ctx.say("rules", f"Loading went from {b['loading_pct']}% to {a['loading_pct']}%, top-oil from {b['top_oil_c']} °C to {a['top_oil_c']} °C.", {"dt_id": dt, "kind": "restore"})
+            ctx.say("rules", ("The transformer is back inside its limits." if restored else "A limit is still breached, so the case stays open for the duty engineer."), {"dt_id": dt, "kind": "restore"})
+            ctx.say("system", "Saved a lesson so the next similar case can cite what worked.")
             P.close_incident(inc, "Restored" if restored else "Open", tpl)
             await self.audit("agent", "lesson_saved", "Restore & learn", f"{cause}: {', '.join(a['kind'] for a in applied)} -> {'restored' if restored else 'not restored'}")
             facts = {"before": b, "after": a, "restored": restored, "times_tried": n, "times_restored": n_ok}

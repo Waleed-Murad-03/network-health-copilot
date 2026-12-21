@@ -32,6 +32,8 @@ class AgentRunner:
 
     # ---------- streaming helpers ----------
     async def _emit(self, ev: dict):
+        if self.latest is not None and ev["type"] == "agent_beat":
+            self.latest["beats"] = (self.latest.get("beats", []) + [ev])[-300:]
         if self.latest is not None and ev["type"] == "agent_step":
             steps = [s for s in self.latest["steps"] if s["index"] != ev["index"]]
             self.latest["steps"] = sorted(steps + [ev], key=lambda s: s["index"])
@@ -45,7 +47,7 @@ class AgentRunner:
 
     async def _set_status(self, status: str):
         self.latest["status"] = status
-        await self.rt.broadcast({"type": "agent_run", **{k: v for k, v in self.latest.items() if k not in ("steps", "actions")}})
+        await self.rt.broadcast({"type": "agent_run", **{k: v for k, v in self.latest.items() if k not in ("steps", "actions", "beats")}})
 
     # ---------- a run ----------
     async def run(self, dt_id: str, trigger: str = "manual") -> bool:
@@ -56,7 +58,7 @@ class AgentRunner:
         self.run_id += 1
         rid = self.run_id
         self._decided.clear()
-        self.latest = {"run_id": rid, "dt_id": dt_id, "status": "running", "trigger": trigger, "steps": [], "actions": [], "step_names": STEPS}
+        self.latest = {"run_id": rid, "dt_id": dt_id, "status": "running", "trigger": trigger, "steps": [], "beats": [], "actions": [], "step_names": STEPS}
         try:
             with db.connect() as con:
                 cur = con.execute("INSERT INTO incidents (dt_id,kind,status,opened_at) VALUES (?,?,?,?)",
@@ -65,6 +67,9 @@ class AgentRunner:
             self.latest["incident_id"] = inc
             await self.rt.audit("agent", "run_started", detail=f"{dt_id} ({trigger}), incident {inc}")
             await self._set_status("running")
+            why = "the system noticed a new alarm and started by itself" if trigger == "auto" else "you pressed Run"
+            await self._emit({"type": "agent_beat", "run_id": rid, "dt_id": dt_id, "index": 0, "step": STEPS[0], "actor": "system",
+                              "text": f"Case {inc} opened for {dt_id}: {why}.", "spotlight": {"dt_id": dt_id, "kind": "tower"}})
             graph = NetworkAgent(self.rt.sim, lineage_store, self.llm, self._emit, self.rt.audit, self._push_actions, getattr(self.rt, "mark", None), self._notify).build(MemorySaver())
             cfg = {"configurable": {"thread_id": str(rid)}}
             await graph.ainvoke({"run_id": rid, "dt_id": dt_id, "steps": [], "facts": {}, "incident_id": inc, "round": 0}, cfg)
@@ -128,5 +133,9 @@ class AgentRunner:
         await self.rt.audit("human", "action_approved" if decision == "approve" else "action_rejected",
                             "Orchestrate", f"#{action_id} {title}" + (f" (reason: {reason})" if reason else ""))
         await self._push_actions()
+        what = "approved" if decision == "approve" else "rejected"
+        await self._emit({"type": "agent_beat", "run_id": self.latest["run_id"], "dt_id": row["dt_id"], "index": 4, "step": STEPS[4], "actor": "human",
+                          "text": f"You {what}: {title}" + (f" (reason: {reason})" if reason else "") + ".",
+                          "spotlight": {"dt_id": row["dt_id"], "kind": "tower"}})
         self._decided.set()
         return next(a for a in self.latest["actions"] if a["id"] == action_id)

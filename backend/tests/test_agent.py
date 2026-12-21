@@ -30,6 +30,7 @@ class FakeLLM:
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "t.db"))
     monkeypatch.setattr(config, "AGENT_STEP_PAUSE", 0)
+    monkeypatch.setattr(config, "BEAT_PAUSE", 0)
     sim = Simulator(); sim.reset()
     return sim, LineageStore()
 
@@ -71,7 +72,7 @@ def test_scenario1_diagnosis_without_llm(env):
     assert d["cause_id"] == "ev_phase_bunching" and d["confidence"] == 93
     assert all(s["source"] in ("template", "rules") for s in out["steps"])
     # running -> done events for each step
-    assert [e["status"] for e in events if e["index"] == 0] == ["running", "done"]
+    assert [e["status"] for e in events if e["type"] == "agent_step" and e["index"] == 0] == ["running", "done"]
 
 
 def test_every_figure_shown_has_lineage_through_tool_agent_screen(env):

@@ -17,6 +17,11 @@ class Ctx:
     store: LineageStore
     step: str                       # agent step currently running (for lineage)
     calls: list = field(default_factory=list)   # tool calls made in this step
+    beats: list = field(default_factory=list)   # live narration lines, shown on screen as the step runs
+
+    def say(self, actor: str, text: str, spotlight: dict | None = None) -> None:
+        """One plain-English line for the Live panel. actor: rules | simulator | tool | ai | guard | human | system."""
+        self.beats.append({"actor": actor, "text": text, "spotlight": spotlight})
 
 
 def _fig(ctx: Ctx, tool: str, fid: str, decimals: int = 1) -> dict:
