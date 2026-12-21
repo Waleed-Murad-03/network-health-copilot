@@ -4,9 +4,9 @@ import { Fig } from "./Fig";
 
 function Stat({ label, id, value, unit, d = 1, warn }: { label: string; id?: string; value: number; unit: string; d?: number; warn?: boolean }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-deep/40 p-3">
-      <div className="text-[11px] uppercase tracking-wider text-mist/60">{label}</div>
-      <div className={`text-xl font-bold ${warn ? "text-alert" : "text-white"}`}><Fig id={id} value={value} unit={unit} decimals={d} /></div>
+    <div className="rounded-xl border border-ink/10 bg-surface/40 p-3">
+      <div className="text-[11px] uppercase tracking-wider text-muted">{label}</div>
+      <div className={`text-xl font-bold ${warn ? "text-bad" : "text-ink"}`}><Fig id={id} value={value} unit={unit} decimals={d} /></div>
     </div>
   );
 }
@@ -18,8 +18,8 @@ export default function Detail({ t }: { t: Tx | undefined }) {
     <section className="glass p-5">
       <div className="mb-3 flex items-start justify-between">
         <div>
-          <h2 className="text-base text-white">{t.id} · {t.name}</h2>
-          <p className="text-xs text-mist/60">{t.area} · {t.rating_kva} kVA · tap {t.tap_pct > 0 ? "+" : ""}{t.tap_pct}% · {t.n_homes} homes · {t.n_chargers} chargers</p>
+          <h2 className="text-base text-ink">{t.id} · {t.name}</h2>
+          <p className="text-xs text-muted">{t.area} · {t.rating_kva} kVA · tap {t.tap_pct > 0 ? "+" : ""}{t.tap_pct}% · {t.n_homes} homes · {t.n_chargers} chargers</p>
         </div>
         <span className="rounded-full px-3 py-1 text-xs font-bold uppercase" style={{ color: statusColor(t.status), border: `1px solid ${statusColor(t.status)}` }}>{t.status}</span>
       </div>
@@ -33,10 +33,10 @@ export default function Detail({ t }: { t: Tx | undefined }) {
       </div>
       <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs text-mist/80">
         {(["L1", "L2", "L3"] as const).map((p) => (
-          <div key={p} className="rounded-lg bg-white/5 py-1.5">{p}: <b className="text-white">{t.phase_kw[p]}</b> kW</div>
+          <div key={p} className="rounded-lg bg-ink/5 py-1.5">{p}: <b className="text-ink">{t.phase_kw[p]}</b> kW</div>
         ))}
       </div>
-      <p className="mt-3 text-[11px] text-mist/50">Hover any number to see where it came from.</p>
+      <p className="mt-3 text-[11px] text-muted">Hover any number to see where it came from.</p>
     </section>
   );
 }

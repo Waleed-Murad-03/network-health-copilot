@@ -75,7 +75,7 @@ Design in short:
 - **Phone/tablet:** rail becomes a tab bar, Dock becomes a bottom sheet.
 
 Checklist (each step ends with a build, a browser check in both themes, a tick here, a commit and a push):
-- [ ] 23. Theme system: dark and light tokens, no-flash script, `lib/theme.ts`, sun/moon toggle, scenes follow the theme, hard-coded colours replaced
+- [x] 23. Theme system: dark and light tokens, no-flash script, `lib/theme.ts`, sun/moon toggle, scenes follow the theme, hard-coded colours replaced
 - [ ] 24. Stage shell and glass: full-screen city, floating top bar, rail, Dock, ticker, transformer strip, map controls; Dock replaces the drawer; no page scroll
 - [ ] 25. Controls restyle: pill buttons, sliding segmented control, switch, sliders, grouped lists, KPI tiles; Live panel, approval cards, charts, audit and mailbox in both themes
 - [ ] 26. Motion and materials: spring tokens, fly-in, stagger, boot splash, press and hover feedback, reduced-motion / reduced-transparency / no-blur fallbacks

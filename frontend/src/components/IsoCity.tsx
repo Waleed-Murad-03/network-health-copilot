@@ -5,8 +5,9 @@ import * as THREE from "three";
 import type { Tx } from "../lib/types";
 import { along, distToSeg, hash, makeLayout, rng, type Layout, type P2 } from "../lib/isoLayout";
 import { Fig } from "./Fig";
+import { useScene } from "../lib/theme";
 
-const COL = { ok: "#3bb44a", warn: "#f59e0b", alarm: "#ef4444", road: "#4a55a8", flowOk: "#8be39a" };
+const COL = { ok: "#3bb44a", warn: "#f59e0b", alarm: "#ef4444", flowOk: "#8be39a" };
 const statusHex = (s: string) => (s === "alarm" ? COL.alarm : s === "warn" ? COL.warn : COL.ok);
 const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const towerHeight = (loading: number) => 0.6 + (Math.min(loading, 150) / 100) * 3.4;     // 100% loading = 4.0 units
@@ -28,7 +29,7 @@ function SpotFX({ spot, extras, t, p, far }: { spot: Spotlight; extras: SpotExtr
   const centre: P2 = spot.kind === "homes" ? far : p;
   const h = towerHeight(t.loading_pct);
   const kw = t.phase_kw, maxKw = Math.max(kw.L1, kw.L2, kw.L3, 1);
-  const tag = (txt: string, tone = "bg-deep/90 text-white") => <div className={`whitespace-nowrap rounded-lg border border-white/30 px-2 py-1 text-[11px] font-bold shadow-lg ${tone}`}>{txt}</div>;
+  const tag = (txt: string, tone = "bg-surface/90 text-ink") => <div className={`whitespace-nowrap rounded-lg border border-ink/30 px-2 py-1 text-[11px] font-bold shadow-lg ${tone}`}>{txt}</div>;
   return (
     <group>
       <group position={[centre[0], 0.08, centre[1]]}>
@@ -43,12 +44,12 @@ function SpotFX({ spot, extras, t, p, far }: { spot: Spotlight; extras: SpotExtr
         return (
           <group key={ph} position={[p[0] + 1.7 + i * 0.5, 0, p[1] + 1.7 - i * 0.5]}>
             <mesh position-y={hh / 2} scale={[0.34, hh, 0.34]}><boxGeometry /><meshStandardMaterial color={on ? "#f59e0b" : "#8a93d6"} emissive={on ? "#f59e0b" : "#3a4590"} emissiveIntensity={on ? 1 : 0.4} toneMapped={false} /></mesh>
-            <Html position={[0, hh + 0.4, 0]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag(on ? `${ph} · ${Math.round(kw[ph])} kW` : ph, on ? "bg-warn text-deep" : "bg-deep/80 text-mist")}</Html>
+            <Html position={[0, hh + 0.4, 0]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag(on ? `${ph} · ${Math.round(kw[ph])} kW` : ph, on ? "bg-[#f59e0b] text-deep" : "bg-surface/80 text-mist")}</Html>
           </group>
         );
       })}
       {spot.kind === "homes" && (
-        <Html position={[far[0], 1.4, far[1]]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag(`Far-end homes · ${t.min_voltage_v} V (floor 216 V)`, t.min_voltage_v < 216 ? "bg-warn text-deep" : "bg-deep/90 text-white")}</Html>
+        <Html position={[far[0], 1.4, far[1]]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag(`Far-end homes · ${t.min_voltage_v} V (floor 216 V)`, t.min_voltage_v < 216 ? "bg-[#f59e0b] text-deep" : "bg-surface/90 text-ink")}</Html>
       )}
       {spot.kind === "cause" && (
         <Html position={[p[0], h + 2.6, p[1]]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>
@@ -65,7 +66,7 @@ function SpotFX({ spot, extras, t, p, far }: { spot: Spotlight; extras: SpotExtr
           <Html position={[0, (extras.ghostLoading != null ? towerHeight(extras.ghostLoading) : h) + 0.9, 0]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag(`If applied: ${extras.ghostText ?? "tested on a copy"} (simulated)`, "bg-green/90 text-deep")}</Html>
         </group>
       )}
-      {spot.kind === "approval" && <Html position={[p[0], h + 2.6, p[1]]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag("Waiting for you to approve", "bg-warn text-deep")}</Html>}
+      {spot.kind === "approval" && <Html position={[p[0], h + 2.6, p[1]]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag("Waiting for you to approve", "bg-[#f59e0b] text-deep")}</Html>}
       {spot.kind === "restore" && <Html position={[p[0], h + 2.6, p[1]]} center zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>{tag("Checking the result", "bg-green text-deep")}</Html>}
     </group>
   );
@@ -73,15 +74,17 @@ function SpotFX({ spot, extras, t, p, far }: { spot: Spotlight; extras: SpotExtr
 
 /* ---------- ground, roads and city blocks (decor; deterministic) ---------- */
 function Ground({ layout }: { layout: Layout }) {
+  const S = useScene();
   const R = layout.radius + 6;
   return (
     <group>
-      <Grid args={[R * 2.6, R * 2.6]} cellSize={1} cellThickness={0.4} cellColor="#262e66" sectionSize={4} sectionThickness={1} sectionColor="#364190" fadeDistance={R * 1.5} fadeStrength={2} position-y={0} />
+      <Grid args={[R * 2.6, R * 2.6]} cellSize={1} cellThickness={0.4} cellColor={S.gridCell} sectionSize={4} sectionThickness={1} sectionColor={S.gridSection} fadeDistance={R * 1.5} fadeStrength={2} position-y={0} />
     </group>
   );
 }
 
 function Roads({ layout }: { layout: Layout }) {
+  const S = useScene();
   return (
     <group>
       {layout.roads.map(([a, b], i) => {
@@ -90,7 +93,7 @@ function Roads({ layout }: { layout: Layout }) {
         const horizontal = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]);
         return (
           <mesh key={i} position={[(a[0] + b[0]) / 2, 0.015, (a[1] + b[1]) / 2]} scale={horizontal ? [len + 0.3, 0.03, 0.34] : [0.34, 0.03, len + 0.3]}>
-            <boxGeometry /><meshStandardMaterial color={COL.road} emissive={COL.road} emissiveIntensity={0.55} toneMapped={false} />
+            <boxGeometry /><meshStandardMaterial color={S.road} emissive={S.road} emissiveIntensity={S.roadGlow} toneMapped={false} />
           </mesh>
         );
       })}
@@ -99,6 +102,7 @@ function Roads({ layout }: { layout: Layout }) {
 }
 
 function Blocks({ layout }: { layout: Layout }) {
+  const S = useScene();
   const ref = useRef<THREE.InstancedMesh>(null!);
   const cells = useMemo(() => {
     const r = rng(7), out: { x: number; z: number; h: number; w: number; c: number }[] = [];
@@ -120,20 +124,21 @@ function Blocks({ layout }: { layout: Layout }) {
     const m = new THREE.Object3D(), col = new THREE.Color();
     cells.forEach((c, i) => {
       m.position.set(c.x, c.h / 2, c.z); m.scale.set(c.w, c.h, c.w); m.updateMatrix(); ref.current.setMatrixAt(i, m.matrix);
-      ref.current.setColorAt(i, col.set("#151a40").lerp(new THREE.Color("#252d70"), c.c));
+      ref.current.setColorAt(i, col.set(S.blockA).lerp(new THREE.Color(S.blockB), c.c));
     });
     ref.current.instanceMatrix.needsUpdate = true;
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
-  }, [cells]);
+  }, [cells, S]);
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, cells.length]} key={cells.length}>
-      <boxGeometry /><meshStandardMaterial roughness={0.8} metalness={0.1} emissive="#0c1030" emissiveIntensity={0.35} />
+      <boxGeometry /><meshStandardMaterial roughness={0.8} metalness={0.1} emissive={S.blockEmissive} emissiveIntensity={0.35} />
     </instancedMesh>
   );
 }
 
 /* ---------- one transformer tower ---------- */
 function Tower({ t, p, selected, hovered, onSelect, onHover }: { t: Tx; p: P2; selected: boolean; hovered: boolean; onSelect: () => void; onHover: (on: boolean) => void }) {
+  const S = useScene();
   const body = useRef<THREE.Mesh>(null!), cap = useRef<THREE.Mesh>(null!), ring1 = useRef<THREE.Mesh>(null!), ring2 = useRef<THREE.Mesh>(null!);
   const mat = useRef<THREE.MeshStandardMaterial>(null!), capMat = useRef<THREE.MeshBasicMaterial>(null!);
   const h = useRef(towerHeight(t.loading_pct)), color = useRef(new THREE.Color(statusHex(t.status)));
@@ -156,7 +161,7 @@ function Tower({ t, p, selected, hovered, onSelect, onHover }: { t: Tx; p: P2; s
   });
   return (
     <group position={[p[0], 0, p[1]]}>
-      <mesh position-y={0.04}><cylinderGeometry args={[0.85, 0.95, 0.08, 6]} /><meshStandardMaterial color="#1a2050" emissive="#232b6a" emissiveIntensity={0.7} /></mesh>
+      <mesh position-y={0.04}><cylinderGeometry args={[0.85, 0.95, 0.08, 6]} /><meshStandardMaterial color={S.pad} emissive={S.padEmissive} emissiveIntensity={0.7} /></mesh>
       <mesh ref={body} onClick={(e) => { e.stopPropagation(); onSelect(); }} onPointerOver={(e) => { e.stopPropagation(); onHover(true); }} onPointerOut={() => onHover(false)}>
         <cylinderGeometry args={[0.38, 0.46, 1, 20]} />
         <meshStandardMaterial ref={mat} emissiveIntensity={0.9} roughness={0.35} metalness={0.2} toneMapped={false} transparent opacity={0.96} />
@@ -168,14 +173,14 @@ function Tower({ t, p, selected, hovered, onSelect, onHover }: { t: Tx; p: P2; s
         </mesh>
       ))}
       {(selected || hovered) && (
-        <Line points={[[-1.25, 0.07, -1.25], [1.25, 0.07, -1.25], [1.25, 0.07, 1.25], [-1.25, 0.07, 1.25], [-1.25, 0.07, -1.25]]} color={selected ? "#3bb44a" : "#d0cfd3"} lineWidth={selected ? 2.4 : 1.2} />
+        <Line points={[[-1.25, 0.07, -1.25], [1.25, 0.07, -1.25], [1.25, 0.07, 1.25], [-1.25, 0.07, 1.25], [-1.25, 0.07, -1.25]]} color={selected ? "#3bb44a" : S.outline} lineWidth={selected ? 2.4 : 1.2} />
       )}
       <Html position={[0, towerHeight(t.loading_pct) + 0.95, 0]} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
-        <div className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold ${selected ? "bg-green text-deep" : "bg-deep/85 text-mist"}`}>{t.id}{(selected || t.status !== "ok") && ` · ${Math.round(t.loading_pct)}%`}</div>
+        <div className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold ${selected ? "bg-green text-deep" : "bg-surface/85 text-mist"}`}>{t.id}{(selected || t.status !== "ok") && ` · ${Math.round(t.loading_pct)}%`}</div>
       </Html>
       {hovered && !selected && (
         <Html position={[0, towerHeight(t.loading_pct) + 1.9, 0]} center zIndexRange={[20, 10]} style={{ pointerEvents: "none" }}>
-          <div className="glass whitespace-nowrap px-2.5 py-1.5 text-[11px] !rounded-lg text-white">{t.name}<span className="ml-2 text-mist/70">{t.top_oil_c}°C · {t.min_voltage_v}V</span></div>
+          <div className="glass whitespace-nowrap px-2.5 py-1.5 text-[11px] !rounded-lg text-ink">{t.name}<span className="ml-2 text-muted">{t.top_oil_c}°C · {t.min_voltage_v}V</span></div>
         </Html>
       )}
     </group>
@@ -184,6 +189,7 @@ function Tower({ t, p, selected, hovered, onSelect, onHover }: { t: Tx; p: P2; s
 
 /* ---------- feeder line with flowing power dots, and the far-end homes ---------- */
 function Feeder({ t, pts }: { t: Tx; pts: P2[] }) {
+  const S = useScene();
   const N = 7, ref = useRef<THREE.InstancedMesh>(null!), end = useRef<THREE.Mesh>(null!), dummy = useMemo(() => new THREE.Object3D(), []);
   const lowV = t.min_voltage_v < 216, over = t.loading_pct > 100;
   const base = lowV ? COL.warn : over ? COL.alarm : COL.flowOk;
@@ -203,9 +209,9 @@ function Feeder({ t, pts }: { t: Tx; pts: P2[] }) {
       <instancedMesh ref={ref} args={[undefined, undefined, N]}><sphereGeometry args={[0.1, 8, 8]} /><meshBasicMaterial color={base} toneMapped={false} /></instancedMesh>
       <group position={[far[0], 0, far[1]]}>
         {[[-0.22, -0.2, 0.3], [0.2, -0.12, 0.4], [0.0, 0.22, 0.28]].map(([x, z, h], i) => (
-          <mesh key={i} position={[x, h / 2, z]} scale={[0.26, h, 0.26]}><boxGeometry /><meshStandardMaterial color={lowV ? COL.warn : "#3a4590"} emissive={lowV ? COL.warn : "#27307a"} emissiveIntensity={lowV ? 0.9 : 0.5} toneMapped={false} /></mesh>
+          <mesh key={i} position={[x, h / 2, z]} scale={[0.26, h, 0.26]}><boxGeometry /><meshStandardMaterial color={lowV ? COL.warn : S.home} emissive={lowV ? COL.warn : S.homeEmissive} emissiveIntensity={lowV ? 0.9 : 0.5} toneMapped={false} /></mesh>
         ))}
-        <mesh ref={end} rotation-x={-Math.PI / 2} position-y={0.04} visible><ringGeometry args={[0.55, 0.62, 28]} /><meshBasicMaterial color={lowV ? COL.warn : "#2f3a7a"} transparent opacity={lowV ? 0.9 : 0.5} toneMapped={false} /></mesh>
+        <mesh ref={end} rotation-x={-Math.PI / 2} position-y={0.04} visible><ringGeometry args={[0.55, 0.62, 28]} /><meshBasicMaterial color={lowV ? COL.warn : S.homeRing} transparent opacity={lowV ? 0.9 : 0.5} toneMapped={false} /></mesh>
       </group>
     </group>
   );
@@ -239,12 +245,13 @@ function Rig({ layout, target, nonce, overview }: { layout: Layout; target: P2 |
 
 export default function IsoCity({ tx, selected, focus, onSelect, spotlight, extras = {} }: { tx: Tx[]; selected: string; focus: number; onSelect: (id: string) => void; spotlight?: Spotlight | null; extras?: SpotExtras }) {
   const layout = useMemo(() => makeLayout(tx), [tx.length > 0]);          // positions never change, so build once
+  const SC = useScene();
   const [hover, setHover] = useState<string | null>(null);
   const [overview, setOverview] = useState(0);
   const cur = tx.find((t) => t.id === selected);
   const target = layout.pos.get(selected) ?? null;
   return (
-    <div role="region" aria-label="Isometric map of the 12 transformers. Towers are tall when loaded. Use the transformer row below the map to select one with the keyboard." className="glass relative h-full min-h-[200px] overflow-hidden !p-0" style={{ background: "radial-gradient(900px 500px at 50% 35%, #232a5c 0%, #181c34 70%)" }}>
+    <div role="region" aria-label="Isometric map of the 12 transformers. Towers are tall when loaded. Use the transformer row below the map to select one with the keyboard." className="glass relative h-full min-h-[200px] overflow-hidden !p-0" style={{ background: `radial-gradient(900px 500px at 50% 35%, ${SC.bgFrom} 0%, ${SC.bgTo} 70%)` }}>
       <Canvas orthographic dpr={[1, 2]} camera={{ position: [40, 40, 40], zoom: 18, near: -400, far: 400 }} gl={{ antialias: true }} onPointerMissed={() => setHover(null)}
         style={{ cursor: hover ? "pointer" : "grab" }}>
         <ambientLight intensity={0.9} />
@@ -261,23 +268,23 @@ export default function IsoCity({ tx, selected, focus, onSelect, spotlight, extr
       </Canvas>
 
       <div className="pointer-events-none absolute left-4 top-4">
-        <h2 className="text-sm text-white">Network map · Pune</h2>
-        <p className="text-[11px] text-mist/60">Tower height = loading. Click a tower to select it. Drag to move, scroll to zoom.</p>
+        <h2 className="text-sm text-ink">Network map · Pune</h2>
+        <p className="text-[11px] text-muted">Tower height = loading. Click a tower to select it. Drag to move, scroll to zoom.</p>
       </div>
       {cur && (
-        <div className="glass absolute right-3 top-3 w-[210px] !rounded-xl p-3 text-xs" style={{ background: "rgba(24,28,52,.85)" }}>
-          <div className="flex items-center justify-between"><b className="text-white">{cur.id}</b><span className="text-[10px] font-bold uppercase" style={{ color: statusHex(cur.status) }}>{cur.status}</span></div>
-          <div className="truncate text-mist/70">{cur.name}</div>
+        <div className="glass absolute right-3 top-3 w-[210px] !rounded-xl p-3 text-xs" style={{ background: "color-mix(in srgb, var(--surface) 85%, transparent)" }}>
+          <div className="flex items-center justify-between"><b className="text-ink">{cur.id}</b><span className="text-[10px] font-bold uppercase" style={{ color: statusHex(cur.status) }}>{cur.status}</span></div>
+          <div className="truncate text-muted">{cur.name}</div>
           <div className="mt-1.5 grid grid-cols-3 gap-1 text-center">
-            <div><div className="text-[9px] uppercase text-mist/50">Loading</div><b className="text-white"><Fig id={cur.figures.loading_pct} value={cur.loading_pct} unit="%" /></b></div>
-            <div><div className="text-[9px] uppercase text-mist/50">Top-oil</div><b className="text-white"><Fig id={cur.figures.top_oil_c} value={cur.top_oil_c} unit="°C" /></b></div>
-            <div><div className="text-[9px] uppercase text-mist/50">End volt</div><b className="text-white"><Fig id={cur.figures.min_voltage_v} value={cur.min_voltage_v} unit="V" /></b></div>
+            <div><div className="text-[9px] uppercase text-muted">Loading</div><b className="text-ink"><Fig id={cur.figures.loading_pct} value={cur.loading_pct} unit="%" /></b></div>
+            <div><div className="text-[9px] uppercase text-muted">Top-oil</div><b className="text-ink"><Fig id={cur.figures.top_oil_c} value={cur.top_oil_c} unit="°C" /></b></div>
+            <div><div className="text-[9px] uppercase text-muted">End volt</div><b className="text-ink"><Fig id={cur.figures.min_voltage_v} value={cur.min_voltage_v} unit="V" /></b></div>
           </div>
         </div>
       )}
       <button onClick={() => setOverview((n) => n + 1)}
-        className="absolute bottom-3 left-3 rounded-lg border border-white/20 bg-deep/80 px-3 py-1.5 text-[11px] text-mist backdrop-blur transition hover:border-green hover:text-white">City overview</button>
-      <div className="pointer-events-none absolute bottom-3 right-3 flex flex-wrap justify-end gap-x-3 gap-y-1 rounded-lg bg-deep/70 px-3 py-1.5 text-[11px] text-mist backdrop-blur">
+        className="absolute bottom-3 left-3 rounded-lg border border-ink/20 bg-surface/80 px-3 py-1.5 text-[11px] text-mist backdrop-blur transition hover:border-green hover:text-ink">City overview</button>
+      <div className="pointer-events-none absolute bottom-3 right-3 flex flex-wrap justify-end gap-x-3 gap-y-1 rounded-lg bg-surface/70 px-3 py-1.5 text-[11px] text-mist backdrop-blur">
         {[["Healthy", COL.ok], ["Watch", COL.warn], ["Alarm", COL.alarm]].map(([l, c]) => (
           <span key={l} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: c }} />{l}</span>
         ))}

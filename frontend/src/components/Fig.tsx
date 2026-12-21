@@ -32,12 +32,12 @@ export function LineageProvider({ children }: { children: ReactNode }) {
 
   const card = hover && createPortal(
     <div className="glass pointer-events-none fixed z-50 p-4 shadow-2xl"
-      style={{ left: Math.min(hover.x + 18, window.innerWidth - 740), top: Math.max(8, Math.min(hover.y + 12, window.innerHeight - 520)), background: "rgba(24,28,52,.94)" }}>
+      style={{ left: Math.min(hover.x + 18, window.innerWidth - 740), top: Math.max(8, Math.min(hover.y + 12, window.innerHeight - 520)), background: "var(--glass-solid)" }}>
       <div className="mb-2 flex items-baseline justify-between gap-6">
-        <h3 className="text-sm text-white">Where this number comes from</h3>
-        {data && <span className="text-xs text-mist/70">{data.label}: <b className="text-green">{data.value} {data.unit}</b></span>}
+        <h3 className="text-sm text-ink">Where this number comes from</h3>
+        {data && <span className="text-xs text-muted">{data.label}: <b className="text-leaf">{data.value} {data.unit}</b></span>}
       </div>
-      {data ? <LineageDiagram key={data.nodes.length} g={data} /> : <p className="text-xs text-mist/60">{err ? "No lineage recorded yet." : "Tracing…"}</p>}
+      {data ? <LineageDiagram key={data.nodes.length} g={data} /> : <p className="text-xs text-muted">{err ? "No lineage recorded yet." : "Tracing…"}</p>}
     </div>, document.body);
 
   return <Ctx.Provider value={ctx}>{children}{card}</Ctx.Provider>;

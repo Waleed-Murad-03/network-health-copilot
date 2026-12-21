@@ -1,22 +1,68 @@
 @import "tailwindcss";
 
-/* Brand tokens (Esyasoft brand book v1.0) */
-@theme {
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Brand tokens (Esyasoft brand book v1.0). Fixed brand colours never change with the theme. */
+@theme inline {
   --font-sans: "Barlow", system-ui, sans-serif;
   --color-deep: #181c34;
-  --color-deep-2: #1f2442;
-  --color-green: #3bb44a;
   --color-olive: #59574c;
-  --color-mist: #d0cfd3;
-  --color-warn: #f59e0b;
-  --color-alert: #ef4444;
+  --color-green: #3bb44a;
+  /* theme-aware colours: the values live in :root / [data-theme="light"] below */
+  --color-mist: var(--mist);
+  --color-ink: var(--ink);
+  --color-surface: var(--surface);
+  --color-leaf: var(--leaf);
+  --color-warn: var(--warn);
+  --color-alert: var(--alert);
+  --color-muted: var(--muted);
+  --color-bad: var(--bad);
+}
+
+/* ---- dark theme (default) ---- */
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --mist: #d0cfd3;          /* body text */
+  --muted: #a9a8b3;         /* secondary text */
+  --bad: #ff7a72;           /* red used as TEXT */
+  --ink: #ffffff;           /* headings, numbers */
+  --surface: #181c34;       /* solid base colour for overlays */
+  --leaf: #3bb44a;          /* green used as TEXT */
+  --warn: #f59e0b;
+  --alert: #ef4444;
+  --glass-bg: rgba(31, 36, 66, 0.6);
+  --glass-line: rgba(208, 207, 211, 0.12);
+  --glass-solid: rgba(24, 28, 52, 0.96);
+  --page-bg: radial-gradient(1200px 700px at 70% -10%, #252b52 0%, #181c34 60%);
+  --shadow-glass: 0 18px 50px rgba(0, 0, 0, 0.45);
+  /* raw colours for SVG and canvas */
+  --c-green: #3bb44a; --c-mist: #d0cfd3; --c-warn: #f59e0b; --c-olive: #59574c; --c-ink: #ffffff; --c-alert: #ef4444;
+}
+/* ---- light theme ---- */
+[data-theme="light"] {
+  color-scheme: light;
+  --mist: #3a4056;
+  --muted: #565d75;
+  --bad: #c62828;
+  --ink: #161a2e;
+  --surface: #f4f6f9;
+  --leaf: #2a7a35;           /* AA contrast on white; the fill green stays #3bb44a */
+  --warn: #9a4306;
+  --alert: #c62828;
+  --glass-bg: rgba(255, 255, 255, 0.68);
+  --glass-line: rgba(24, 28, 52, 0.12);
+  --glass-solid: rgba(255, 255, 255, 0.97);
+  --page-bg: radial-gradient(1200px 700px at 70% -10%, #ffffff 0%, #e6ebf1 65%);
+  --shadow-glass: 0 18px 50px rgba(30, 40, 80, 0.18);
+  --c-green: #2a7a35; --c-mist: #3a4056; --c-warn: #9a4306; --c-olive: #8a887a; --c-ink: #161a2e; --c-alert: #c62828;
 }
 
 html, body, #root { height: 100%; }
 body {
   margin: 0;
-  background: radial-gradient(1200px 700px at 70% -10%, #252b52 0%, var(--color-deep) 60%);
-  color: var(--color-mist);
+  background: var(--page-bg);
+  background-attachment: fixed;
+  color: var(--mist);
   font-family: var(--font-sans);
   font-weight: 400;
 }
@@ -28,14 +74,19 @@ h3 { font-weight: 600; letter-spacing: 0.01em; }
 button { font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
 
 .glass {
-  background: rgba(31, 36, 66, 0.6);
-  border: 1px solid rgba(208, 207, 211, 0.12);
-  backdrop-filter: blur(14px);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-line);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
   border-radius: 16px;
+  box-shadow: var(--shadow-glass);
 }
 
+/* Calm scrollbars in both themes */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--mist) 35%, transparent) transparent; }
+
 /* Accessibility and touch */
-:focus-visible { outline: 2px solid var(--color-green); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--c-green); outline-offset: 2px; }
 @media (pointer: coarse) { button, select, input { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

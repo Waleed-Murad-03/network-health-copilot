@@ -3,12 +3,12 @@ import type { Lineage } from "../lib/types";
 
 const W = 124, H = 40, GX = 10, GY = 30;
 const KIND_STYLE: Record<string, { fill: string; stroke: string; tag: string }> = {
-  table:    { fill: "rgba(89,87,76,.55)",  stroke: "#59574c", tag: "Source table" },
-  function: { fill: "rgba(59,180,74,.10)", stroke: "#3bb44a", tag: "Simulator function" },
-  value:    { fill: "rgba(59,180,74,.28)", stroke: "#3bb44a", tag: "This number" },
-  tool:     { fill: "rgba(208,207,211,.10)", stroke: "#d0cfd3", tag: "Tool call" },
-  agent:    { fill: "rgba(208,207,211,.10)", stroke: "#d0cfd3", tag: "Agent step" },
-  screen:   { fill: "rgba(208,207,211,.10)", stroke: "#d0cfd3", tag: "Screen" },
+  table:    { fill: "color-mix(in srgb, var(--c-olive) 45%, transparent)",  stroke: "var(--c-olive)", tag: "Source table" },
+  function: { fill: "color-mix(in srgb, var(--c-green) 10%, transparent)", stroke: "var(--c-green)", tag: "Simulator function" },
+  value:    { fill: "color-mix(in srgb, var(--c-green) 28%, transparent)", stroke: "var(--c-green)", tag: "This number" },
+  tool:     { fill: "color-mix(in srgb, var(--c-mist) 10%, transparent)", stroke: "var(--c-mist)", tag: "Tool call" },
+  agent:    { fill: "color-mix(in srgb, var(--c-mist) 10%, transparent)", stroke: "var(--c-mist)", tag: "Agent step" },
+  screen:   { fill: "color-mix(in srgb, var(--c-mist) 10%, transparent)", stroke: "var(--c-mist)", tag: "Screen" },
 };
 
 /** Top-to-bottom layered layout: a node's row is its longest distance from a source. */
@@ -35,7 +35,7 @@ export default function LineageDiagram({ g }: { g: Lineage }) {
     <svg viewBox={`-6 -6 ${width + 12} ${height + 12}`} style={{ width: Math.min(width + 12, 680), maxHeight: 440 }} className="block">
       <defs>
         <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0 0L10 5L0 10z" fill="#3bb44a" />
+          <path d="M0 0L10 5L0 10z" fill="var(--c-green)" />
         </marker>
       </defs>
       {g.edges.map(([a, b], i) => {
@@ -43,7 +43,7 @@ export default function LineageDiagram({ g }: { g: Lineage }) {
         const x1 = p.x + W / 2, y1 = p.y + H, x2 = q.x + W / 2, y2 = q.y - 2, my = (y1 + y2) / 2;
         return (
           <motion.path key={a + b} d={`M${x1} ${y1}C${x1} ${my} ${x2} ${my} ${x2} ${y2}`} fill="none"
-            stroke="#3bb44a" strokeOpacity={0.75} strokeWidth={1.4} markerEnd="url(#arr)"
+            stroke="var(--c-green)" strokeOpacity={0.75} strokeWidth={1.4} markerEnd="url(#arr)"
             initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.45, delay: 0.05 * i }} />
         );
       })}
@@ -54,7 +54,7 @@ export default function LineageDiagram({ g }: { g: Lineage }) {
           <motion.g key={n.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.03 * i }}>
             <title>{byId[n.id].detail}</title>
             <rect x={p.x} y={p.y} width={W} height={H} rx={9} fill={s.fill} stroke={s.stroke} strokeWidth={n.kind === "value" ? 1.8 : 1} />
-            <text x={p.x + W / 2} y={p.y + 14} textAnchor="middle" fontSize={8} fill="#d0cfd3" fillOpacity={0.65} style={{ textTransform: "uppercase", letterSpacing: ".08em" }}>{s.tag}</text>
+            <text x={p.x + W / 2} y={p.y + 14} textAnchor="middle" fontSize={8} fill="var(--c-mist)" fillOpacity={0.65} style={{ textTransform: "uppercase", letterSpacing: ".08em" }}>{s.tag}</text>
             <text x={p.x + W / 2} y={p.y + 29} textAnchor="middle" fontSize={11.5} fontWeight={600} fill="#fff">
               {n.label.length > 20 ? n.label.slice(0, 19) + "…" : n.label}
             </text>

@@ -5,14 +5,14 @@ import type { Tx } from "../lib/types";
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs uppercase tracking-wider text-mist/60">{label}</span>
+      <span className="mb-1 block text-xs uppercase tracking-wider text-muted">{label}</span>
       {children}
     </label>
   );
 }
-const field = "w-full rounded-lg border border-white/10 bg-deep/70 px-3 py-2 text-sm text-white outline-none focus:border-green";
+const field = "w-full rounded-lg border border-ink/10 bg-surface/70 px-3 py-2 text-sm text-ink outline-none focus:border-green";
 const btn = "rounded-lg bg-green px-4 py-2 text-xs text-deep transition hover:brightness-110 active:scale-95 disabled:opacity-40";
-const ghost = "rounded-lg border border-white/15 px-4 py-2 text-xs text-mist transition hover:border-green hover:text-white active:scale-95";
+const ghost = "rounded-lg border border-ink/15 px-4 py-2 text-xs text-mist transition hover:border-green hover:text-ink active:scale-95";
 
 export default function ControlPanel({ tx, selected, onSelect }: { tx: Tx[]; selected: string; onSelect: (id: string) => void }) {
   const [phase, setPhase] = useState<"L1" | "L2" | "L3">("L2");
@@ -28,8 +28,8 @@ export default function ControlPanel({ tx, selected, onSelect }: { tx: Tx[]; sel
   return (
     <section className="glass flex h-full flex-col gap-3 overflow-y-auto p-4">
       <div>
-        <h2 className="text-base text-white">Causes</h2>
-        <p className="text-xs text-mist/60">Change what happens on the network. The simulator recalculates everything.</p>
+        <h2 className="text-base text-ink">Causes</h2>
+        <p className="text-xs text-muted">Change what happens on the network. The simulator recalculates everything.</p>
       </div>
 
       <Row label="Transformer">
@@ -38,8 +38,8 @@ export default function ControlPanel({ tx, selected, onSelect }: { tx: Tx[]; sel
         </select>
       </Row>
 
-      <div className="rounded-xl border border-white/10 p-3">
-        <h3 className="mb-2 text-sm text-white">EV chargers (22 kW)</h3>
+      <div className="rounded-xl border border-ink/10 p-3">
+        <h3 className="mb-2 text-sm text-ink">EV chargers (22 kW)</h3>
         <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
           <Row label="Phase">
             <select className={field} value={phase} onChange={(e) => setPhase(e.target.value as "L1")}>
@@ -53,8 +53,8 @@ export default function ControlPanel({ tx, selected, onSelect }: { tx: Tx[]; sel
         </div>
       </div>
 
-      <div className="rounded-xl border border-white/10 p-3">
-        <h3 className="mb-2 text-sm text-white">New houses (far end of feeder)</h3>
+      <div className="rounded-xl border border-ink/10 p-3">
+        <h3 className="mb-2 text-sm text-ink">New houses (far end of feeder)</h3>
         <div className="grid grid-cols-[1fr_auto] items-end gap-2">
           <Row label="How many">
             <input className={field} type="number" min={1} max={100} value={houses} onChange={(e) => setHouses(+e.target.value)} />
@@ -77,7 +77,7 @@ export default function ControlPanel({ tx, selected, onSelect }: { tx: Tx[]; sel
         <button className={ghost} onClick={() => { onSelect("DT-04"); run({ cause: "add_houses", dt_id: "DT-04", n: 20 }); }}>Scenario 2: low voltage</button>
         <button className={ghost} onClick={() => { resetScenario(); setMsg("Back to the healthy baseline."); }}>Reset</button>
       </div>
-      {msg && <p className="text-xs text-green">{msg}</p>}
+      {msg && <p className="text-xs text-leaf">{msg}</p>}
     </section>
   );
 }

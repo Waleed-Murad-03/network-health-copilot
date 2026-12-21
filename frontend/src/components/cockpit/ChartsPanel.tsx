@@ -13,7 +13,7 @@ export default function ChartsPanel({ dt }: { dt: string }) {
   }, [dt]);
   return (
     <div className="space-y-5 p-4">
-      <p className="text-xs text-mist/60">Last few minutes of {dt}. The dotted orange line is the limit. A white dashed line marks when a fix was applied.</p>
+      <p className="text-xs text-muted">Last few minutes of {dt}. The dotted orange line is the limit. A white dashed line marks when a fix was applied.</p>
       <MiniChart h={h} k="loading_pct" label="Transformer loading" unit="%" limit={100} limitLabel="100% limit" />
       <MiniChart h={h} k="top_oil_c" label="Top-oil temperature" unit="°C" limit={85} limitLabel="85 °C alarm" />
       <MiniChart h={h} k="min_voltage_v" label="Lowest end-of-feeder voltage" unit="V" limit={216} limitLabel="216 V floor" />

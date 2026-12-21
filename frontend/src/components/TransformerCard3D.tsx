@@ -100,19 +100,19 @@ export default function TransformerCard3D({ t }: { t: Tx | undefined }) {
         <OrbitControls enablePan={false} autoRotate autoRotateSpeed={0.9} minDistance={5} maxDistance={11} minPolarAngle={0.5} maxPolarAngle={Math.PI / 2 - 0.05} />
       </Canvas>
       <div className="pointer-events-none absolute left-4 top-4">
-        <h2 className="text-sm text-white">{t.id} · live thermal model</h2>
-        <p className="text-[11px] text-mist/60">Drag to rotate · glow follows top-oil temperature</p>
+        <h2 className="text-sm text-ink">{t.id} · live thermal model</h2>
+        <p className="text-[11px] text-muted">Drag to rotate · glow follows top-oil temperature</p>
       </div>
       <div className="absolute bottom-4 left-4 flex gap-3">
-        <div className="rounded-xl border border-white/10 bg-deep/70 px-3 py-2 backdrop-blur">
-          <div className="text-[10px] uppercase tracking-wider text-mist/60">Top-oil</div>
+        <div className="rounded-xl border border-ink/10 bg-surface/70 px-3 py-2 backdrop-blur">
+          <div className="text-[10px] uppercase tracking-wider text-muted">Top-oil</div>
           <div className="text-2xl font-bold" style={{ color: statusColor(t.top_oil_c > 85 ? "alarm" : t.top_oil_c > 75 ? "warn" : "ok") }}>
             <Fig id={t.figures.top_oil_c} value={t.top_oil_c} unit="°C" />
           </div>
         </div>
-        <div className="rounded-xl border border-white/10 bg-deep/70 px-3 py-2 backdrop-blur">
-          <div className="text-[10px] uppercase tracking-wider text-mist/60">Hot-spot</div>
-          <div className="text-2xl font-bold text-white"><Fig id={t.figures.hot_spot_c} value={t.hot_spot_c} unit="°C" /></div>
+        <div className="rounded-xl border border-ink/10 bg-surface/70 px-3 py-2 backdrop-blur">
+          <div className="text-[10px] uppercase tracking-wider text-muted">Hot-spot</div>
+          <div className="text-2xl font-bold text-ink"><Fig id={t.figures.hot_spot_c} value={t.hot_spot_c} unit="°C" /></div>
         </div>
       </div>
       <span className="pointer-events-none absolute right-4 top-4 rounded-full px-3 py-1 text-xs font-bold uppercase"

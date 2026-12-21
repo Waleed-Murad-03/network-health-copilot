@@ -1,9 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Network Health Copilot</title>
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      /* theme before first paint: ?theme=light|dark, else last choice, else dark */
+      (function () {
+        var t = new URLSearchParams(location.search).get("theme");
+        if (t !== "light" && t !== "dark") { try { t = localStorage.getItem("nh-theme"); } catch (e) { t = null; } }
+        document.documentElement.dataset.theme = t === "light" ? "light" : "dark";
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
