@@ -23,7 +23,12 @@ export interface Lineage {
 }
 
 export interface AgentFigure { key: string; label: string; value: number; unit: string; figure_id: string; decimals: number }
+export interface AgentBeat {
+  run_id: number; dt_id: string; index: number; step: string; actor: string; text: string;
+  spotlight?: { kind: string; ref?: string } | null;
+}
 export interface AgentStep {
+  headline?: string;
   run_id: number; dt_id: string; index: number; step: string; status: "running" | "done";
   text?: string; source?: "llm" | "template" | "rules"; tools?: { name: string; args: Record<string, unknown> }[];
   figures?: AgentFigure[]; extra?: Record<string, any>;
@@ -36,5 +41,5 @@ export interface AgentAction {
 }
 export interface AgentRun {
   run_id: number; dt_id: string; status: "running" | "awaiting_approval" | "finished" | "failed" | "cancelled";
-  trigger?: string; steps: AgentStep[]; actions: AgentAction[]; step_names: string[];
+  trigger?: string; steps: AgentStep[]; actions: AgentAction[]; step_names: string[]; beats?: AgentBeat[];
 }

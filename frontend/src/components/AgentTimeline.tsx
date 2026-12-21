@@ -7,7 +7,7 @@ import BeforeAfter from "./BeforeAfter";
 const NAMES = ["Detect", "Analyse", "Diagnose", "Recommend", "Orchestrate", "Restore & learn"];
 const SOURCE: Record<string, string> = { llm: "AI wording · numbers verified", template: "Template wording", rules: "Rules + AI choice" };
 
-function StepBody({ s }: { s: AgentStep }) {
+export function StepBody({ s }: { s: AgentStep }) {
   const cand = (s.extra?.candidates ?? []) as { id: string; title: string; score: number }[];
   return (
     <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="overflow-hidden">

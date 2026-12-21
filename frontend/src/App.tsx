@@ -9,7 +9,7 @@ import Drawer from "./components/cockpit/Drawer";
 import ChartsPanel from "./components/cockpit/ChartsPanel";
 import Detail from "./components/Detail";
 import AuditLog from "./components/AuditLog";
-import AgentTimeline from "./components/AgentTimeline";
+import LivePanel from "./components/LivePanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 
 const IsoCity = lazy(() => import("./components/IsoCity"));   // 3D city loads on demand
@@ -77,7 +77,7 @@ export default function App() {
             </div>
             <BottomStrip tx={tx} selected={selected} onSelect={select} />
           </div>
-          <div className="min-h-[420px] lg:order-3 lg:min-h-0"><AgentTimeline run={run} selected={selected} onRun={runAgent} /></div>
+          <div className="min-h-[420px] lg:order-3 lg:min-h-0"><LivePanel run={run} selected={selected} onRun={runAgent} /></div>
         </div>
       </div>
 
