@@ -28,7 +28,7 @@ Control panel (causes) -> Simulator (pure Python) -> SQLite -> FastAPI + WebSock
 - [x] 12. Activepieces Docker + webhook + offline mailbox
 - [x] 13. Scenario 2 (low voltage / tap) end to end
 - [x] 14. Polish: animation, responsive, error states, accessibility, performance
-- [ ] 15. Full demo run-through, README + demo script, final push
+- [x] 15. Full demo run-through, README + demo script, final push
 
 ## Verification
 - `pytest backend` passes
