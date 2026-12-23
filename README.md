@@ -39,7 +39,7 @@ npm run dev
 ```
 
 Open http://localhost:5173. The pills in the header show whether the simulator, Ollama and Activepieces are reachable.
-Everything works with Ollama stopped (template wording) and with Activepieces stopped (mailbox). The 3D map needs internet for map tiles; offline it shows a plain dark background.
+Everything works with Ollama stopped (template wording) and with Activepieces stopped (mailbox). The 3D city is drawn in the browser, so it needs no internet or map service.
 
 Tests: `cd backend; ..\.venv\Scripts\python -m pytest -q` (53 tests, no Ollama needed).
 

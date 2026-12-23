@@ -86,7 +86,7 @@ export default function LivePanel({ run, selected, onRun }: { run: AgentRun | nu
 
       <ol className="mt-1 flex" aria-hidden="true">
         {AGENTS.map((a, i) => (
-          <li key={a.name} className={`min-w-0 flex-1 truncate text-center text-[10px] leading-tight ${i === shownIdx && run ? "font-bold text-ink" : i <= doneUpTo ? "text-leaf" : "text-muted"}`}>{a.name}</li>
+          <li key={a.name} className={`flex-auto whitespace-nowrap text-center text-[10px] leading-tight ${i === shownIdx && run ? "font-bold text-ink" : i <= doneUpTo ? "text-leaf" : "text-muted"}`}>{a.name}</li>
         ))}
       </ol>
 
